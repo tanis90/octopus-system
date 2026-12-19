@@ -36,7 +36,7 @@ main 上的内容漂移不会被 CI 悄悄当成升级：content job 永远测�
 | `system-artifact` | `runtime ∪ content`（system root 布局，见下节） | 350 文件（277 + 73） |
 
 owner CI 自身的排除项是精确路径/目录：这些文件合入源仓与否不改变部署运行面
-的集合口径（269 不会因 CI 工具/文档合入而变成别的数字）。真实仓文件的修改
+的集合口径（277 不会因 CI 工具/文档合入而变成别的数字）。真实仓文件的修改
 不被排除项掩盖——例如 `Readme.md`、`CHANGELOG.md` 的改动仍留在 runtime 集合
 里，按漂移对待。
 
