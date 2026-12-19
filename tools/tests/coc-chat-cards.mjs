@@ -954,6 +954,17 @@ const templateText = Object.fromEntries(TEMPLATES.map((name) => [name, read(`tem
   check("css.darkSkinLift", css.includes(':root[data-mt-skin="dark"] .gr-card.coc-card .coc-stamp.is-success')
     && css.includes(':root[data-mt-skin="dark"] .gr-card.coc-card .coc-stamp.is-fumble'));
   check("css.hiddenScoped", /\.gr-card\.coc-card \[hidden\] \{ display:none !important; \}/.test(css));
+  const shellRules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+    .map(([, selectorList, body]) => ({
+      selectors: selectorList.split(",").map((s) => s.trim()).filter(Boolean),
+      body: body.trim(),
+    }))
+    .filter((rule) => rule.selectors.some((s) => s.includes(".chat-message:has(.coc-card)")));
+  const shellCoversRequest = shellRules.length === 4 && shellRules.every((rule) => rule.selectors.every((s) => (
+    !s.includes(".chat-message:has(.coc-card)")
+    || rule.selectors.includes(s.replaceAll(".coc-card", ".coc-request-card"))
+  )));
+  check("css.shellResetCoversRequestCard", shellCoversRequest, shellRules.map((rule) => rule.selectors));
   const bareVars = [...css.matchAll(/var\(--av-[a-z0-9-]+\)/g)].map((match) => match[0]);
   check("css.tokenFallbacks", bareVars.length === 0, bareVars.slice(0, 8));
   const literalColors = [...css.matchAll(/#[0-9a-fA-F]{3,8}\b/g)].map((match) => match[0].toLowerCase());
