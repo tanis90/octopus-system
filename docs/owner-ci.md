@@ -31,9 +31,9 @@ main 上的内容漂移不会被 CI 悄悄当成升级：content job 永远测�
 
 | kind | 集合 | 当前源码实测 |
 | --- | --- | --- |
-| `runtime` | 全部 tracked 文件，剔除内容产物目录 `packs/`、`packs-index/`、`packs-json/`，以及 owner CI 自有文件 `.github/`、`tools/owner-ci/`、`tools/tests/owner-ci-verify-negative.mjs`、`tools/tests/owner-ci-artifact-negative.mjs`、`docs/owner-ci.md` | 269 文件 |
+| `runtime` | 全部 tracked 文件，剔除内容产物目录 `packs/`、`packs-index/`、`packs-json/`，以及 owner CI 自有文件 `.github/`、`tools/owner-ci/`、`tools/tests/owner-ci-verify-negative.mjs`、`tools/tests/owner-ci-artifact-negative.mjs`、`docs/owner-ci.md` | 277 文件 |
 | `content` | 位于 `packs/`、`packs-index/`、`packs-json/` 之下的 tracked 文件（核心 60 技能 + 9 `occupation`；octopus 已退役） | 73 文件 |
-| `system-artifact` | `runtime ∪ content`（system root 布局，见下节） | 342 文件（269 + 73） |
+| `system-artifact` | `runtime ∪ content`（system root 布局，见下节） | 350 文件（277 + 73） |
 
 owner CI 自身的排除项是精确路径/目录：这些文件合入源仓与否不改变部署运行面
 的集合口径（269 不会因 CI 工具/文档合入而变成别的数字）。真实仓文件的修改
@@ -125,7 +125,7 @@ node tools/owner-ci/artifact.mjs verify \
   UTF-8 文件名。同一 run 内两次构建的 zip、manifest 逐字节一致；manifest 只含
   跨 run 可复现的源事实（不含 runUrl / owner receipt hash），run 级绑定只在
   receipt。
-- **文件集**：当前为 269 runtime + 73 content = **342 文件**。默认拒绝
+- **文件集**：当前为 277 runtime + 73 content = **350 文件**。默认拒绝
   `modules/arcane-investigator-options/`：上一版前端产物里的 187 个嵌套派生
   文件没有源仓 commit 证明，不进入本 artifact（`forbiddenPrefixes` 记录该口径）。
 - **system.json 门**：必须位于 runtime 集合；`id`（默认须为 `brp`）、`version`、
@@ -324,7 +324,7 @@ tracked 的 dist 目录。receipt 的 `runUrl` 为 `null`：本地没有 CI run�
 
 ## 已知边界
 
-- system artifact 只覆盖源仓可证的两轴文件集（当前 269 + 73 = 342）；上一版前端
+- system artifact 只覆盖源仓可证的两轴文件集（当前 277 + 73 = 350）；上一版前端
   BRP 产物里的 `modules/arcane-investigator-options/` 187 个嵌套派生文件没有
   源仓 commit 证明，默认排除。前端后续消费应按 zip sha256 与 manifest 里的
   runtime/content commit + setHash 绑定，不从 `web/packages` 或 live 目录重建。
