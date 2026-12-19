@@ -965,6 +965,16 @@ const templateText = Object.fromEntries(TEMPLATES.map((name) => [name, read(`tem
     || rule.selectors.includes(s.replaceAll(".coc-card", ".coc-request-card"))
   )));
   check("css.shellResetCoversRequestCard", shellCoversRequest, shellRules.map((rule) => rule.selectors));
+  // 特异性门：宿主 `#app-chat .chat-message`（id+class=(1,1,0)）压过本选择器（0,2,0），
+  // 所以消息壳 reset 必须带 !important 才真的生效（dev 实测：不带时请求卡下会留下灰带）。
+  const shellReset = shellRules.find((rule) => rule.selectors.some((s) => s.includes(".chat-message:has(.coc-card)")
+    && !s.includes(".mt-msg-header")) && /background:transparent/.test(rule.body));
+  check("css.shellResetImportant", !!shellReset
+    && /background:transparent !important;/.test(shellReset.body)
+    && /border:none !important;/.test(shellReset.body)
+    && /padding:0 !important;/.test(shellReset.body)
+    && shellRules.filter((rule) => /display:none/.test(rule.body)).every((rule) => /display:none !important;/.test(rule.body)),
+    shellReset?.body);
   const bareVars = [...css.matchAll(/var\(--av-[a-z0-9-]+\)/g)].map((match) => match[0]);
   check("css.tokenFallbacks", bareVars.length === 0, bareVars.slice(0, 8));
   const literalColors = [...css.matchAll(/#[0-9a-fA-F]{3,8}\b/g)].map((match) => match[0].toLowerCase());
