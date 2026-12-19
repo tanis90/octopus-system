@@ -505,6 +505,60 @@ const baseSan = {
   check("B30 缺省 label LK=幸运", outLk?.params.label === "幸运");
 }
 {
+  const actorWithSkill = makeActor({
+    items: new Map([["s1", { id: "s1", name: "侦查", type: "skill" }]]),
+  });
+  const baseNoLabel = {
+    actorId: "a1", actorName: "调查员", rollType: "SK", cardType: "NO",
+    skillId: "s1", targetScore: 65,
+  };
+
+  const world = makeWorld({ isGM: true, actors: [actorWithSkill] });
+  const stub = dialogStub();
+  const out = await BRPCheck.checkFromGesture(baseNoLabel, {
+    modifiers: { button: 0, ctrlKey: true }, isGM: true, dialogApi: stub.api,
+  });
+  check("B34 请求卡 label 从 actor.items(skillId) 解析技能名",
+    out?.kind === "request" && out.record?.label === "侦查"
+    && world.created.length === 1
+    && world.created[0]?.flags?.brp?.coc?.request?.label === "侦查",
+    { label: out?.record?.label, kind: out?.kind });
+
+  const rollWorld = makeWorld({ actors: [actorWithSkill] });
+  const rollStub = dialogStub();
+  const rollOut = await BRPCheck.checkFromGesture(baseNoLabel, {
+    modifiers: { button: 0 }, dialogApi: rollStub.api,
+  });
+  check("B35 手势对话框 model/title 同享解析出的技能名",
+    rollOut?.kind === "roll" && rollStub.calls.length === 1
+    && rollStub.calls[0].content.includes('<span class="coc-check-label">侦查</span>')
+    && rollStub.calls[0].window?.title?.includes("侦查")
+    && rollOut.params.label === "侦查"
+    && rollWorld.triggerCalls[0]?.label === "侦查",
+    { title: rollStub.calls[0]?.window?.title, paramsLabel: rollOut?.params?.label });
+
+  const noSkillWorld = makeWorld({
+    isGM: true,
+    actors: [makeActor({ items: new Map() })],
+  });
+  const noSkillStub = dialogStub();
+  const noSkillOut = await BRPCheck.checkFromGesture(baseNoLabel, {
+    modifiers: { button: 0, ctrlKey: true }, isGM: true, dialogApi: noSkillStub.api,
+  });
+  check("B36 技能不存在时不抛错并回退空 label",
+    noSkillOut?.kind === "request" && noSkillOut.record?.label === ""
+    && noSkillWorld.created.length === 1);
+
+  const noActorWorld = makeWorld({ isGM: true, actors: [] });
+  const noActorStub = dialogStub();
+  const noActorOut = await BRPCheck.checkFromGesture(baseNoLabel, {
+    modifiers: { button: 0, ctrlKey: true }, isGM: true, dialogApi: noActorStub.api,
+  });
+  check("B37 actor 缺席时不抛错并回退原行为",
+    noActorOut?.kind === "request" && noActorOut.record?.label === ""
+    && noActorWorld.created.length === 1);
+}
+{
   const world = makeWorld({ actors: [makeActor({ token: { id: "tok1" } })] });
   const out = await BRPCheck.checkFromGesture(baseSkill, { modifiers: { shiftKey: true, button: 0 } });
   check("B31 触发透传解析出的 actor/token", out?.kind === "roll"

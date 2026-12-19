@@ -238,6 +238,18 @@ function defaultLabel(rollType, characteristic) {
   return "";
 }
 
+function resolveGestureLabel(src, actor) {
+  const label = src.label ?? defaultLabel(src.rollType, src.characteristic);
+  if (label !== undefined && label !== null && String(label).trim() !== "") return label;
+  const skillId = src.skillId;
+  if (!skillId) return label;
+  try {
+    const name = actor?.items?.get?.(skillId)?.name;
+    if (typeof name === "string" && name.trim() !== "") return name;
+  } catch { /* actor.items 缺席或查询失败时回退原 label */ }
+  return label;
+}
+
 function renderGestureDialogHTML(model = {}) {
   const m = isPlainObject(model) ? model : {};
   const defaults = isPlainObject(m.defaults) ? m.defaults : {};
@@ -1926,7 +1938,7 @@ export class BRPCheck {
     const requestMode = !rightClick && isGM === true && ctrl
 
     const actorName = src.actorName ?? actor?.name ?? ''
-    const label = src.label ?? defaultLabel(src.rollType, src.characteristic)
+    const label = resolveGestureLabel(src, actor)
     const pair = resolveGestureSanPair(src, actor)
     const defaults = {
       requiredBand: 'regular',
@@ -1971,6 +1983,7 @@ export class BRPCheck {
 
     const makeRequest = (choice, askDialogOnClick) => {
       const record = buildGestureRequestRecord(src, choice, askDialogOnClick)
+      record.label = label
       if (!record.actorName && actor?.name) record.actorName = actor.name
       if (!record.actorId && (actor?.id ?? actor?._id)) record.actorId = actor.id ?? actor._id
       return { kind: 'request', record }

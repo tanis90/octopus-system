@@ -78,10 +78,10 @@
   outline-offset: -1px;
 }
 
-.chat-message:has(.coc-card) { background:transparent; border:none; padding:0; }
-.chat-message:has(.coc-card) .mt-msg-header { margin-bottom:2px; }
-.chat-message:has(.coc-card) .mt-msg-header .mt-msg-avatar, .chat-message:has(.coc-card) .mt-msg-header .mt-msg-sender { display:none; }
-.chat-message:has(.coc-card) .mt-msg-header:not(:has(.mt-msg-whisper)) { display:none; }
+.chat-message:has(.coc-card), .chat-message:has(.coc-request-card) { background:transparent; border:none; padding:0; }
+.chat-message:has(.coc-card) .mt-msg-header, .chat-message:has(.coc-request-card) .mt-msg-header { margin-bottom:2px; }
+.chat-message:has(.coc-card) .mt-msg-header .mt-msg-avatar, .chat-message:has(.coc-card) .mt-msg-header .mt-msg-sender, .chat-message:has(.coc-request-card) .mt-msg-header .mt-msg-avatar, .chat-message:has(.coc-request-card) .mt-msg-header .mt-msg-sender { display:none; }
+.chat-message:has(.coc-card) .mt-msg-header:not(:has(.mt-msg-whisper)), .chat-message:has(.coc-request-card) .mt-msg-header:not(:has(.mt-msg-whisper)) { display:none; }
 .gr-card.coc-card {
   display:flex;
   flex-direction:column;
