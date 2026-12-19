@@ -156,6 +156,14 @@ jobs:
         working-directory: src
         run: node tools/tests/coc-rules-regressions.mjs
 
+      - name: CoC chat card view + templates
+        working-directory: src
+        run: node tools/tests/coc-chat-cards.mjs
+
+      - name: CoC check gesture contract
+        working-directory: src
+        run: node tools/tests/coc-check-gesture.mjs
+
       # 负例脚本从 owner-meta 调用（fixture 在临时目录，与被测树无关）。
       - name: owner-ci verifier negative tests
         working-directory: src
@@ -175,6 +183,8 @@ jobs:
             --command "node tools/tests/base-pack-determinism.mjs" \
             --command "node tools/tests/coc-sanity-regressions.mjs" \
             --command "node tools/tests/coc-rules-regressions.mjs" \
+            --command "node tools/tests/coc-chat-cards.mjs" \
+            --command "node tools/tests/coc-check-gesture.mjs" \
             --command "node owner-meta/tools/tests/owner-ci-verify-negative.mjs"
 
       - name: verify runtime manifest + receipt (tool from owner-meta)

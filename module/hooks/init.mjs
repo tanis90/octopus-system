@@ -48,6 +48,10 @@ export default function Init() {
       weeklyHeal: (options) => BRPCheck.cocWeeklyHeal(options),
       naturalHeal: (options) => BRPCheck.cocNaturalHeal(options),
       dyingRound: (options) => BRPCheck.cocDyingRound(options),
+      checkFromGesture: (base, options) => BRPCheck.checkFromGesture(base, options),
+      check: (base, options) => BRPCheck.checkFromGesture(base, options),
+      createRequestCard: (record, options) => BRPCheck.createRequestCard(record, options),
+      rollRequest: (messageId, options) => BRPCheck.rollRequest(messageId, options),
     },
     //Native CoC M4 SAN / madness / Luck / growth entry points. Plain data in,
     //no chat DOM required. An owned PC is settled by its card owner's client

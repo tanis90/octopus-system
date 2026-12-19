@@ -1,54 +1,118 @@
-<form class="brp gr-card brp-seal-card">
+<form class="brp gr-card brp-seal-card {{cardClass}}" data-coc-kind="{{dataKind}}" data-coc-state="{{state}}">
   <ol class="gr-list">
-    {{#each chatCard as |c key|}}
-      <div class="dice-roll" data-action="expandRoll">
-        <li class='actor-roll brp-seal'>
-          <div class="brp-seal-head">
-            <img class="open-actor" src="{{c.particImg}}" height="26" width="26" data-tooltip="{{c.particName}}" />
-            <span class="brp-seal-name">{{c.particName}}</span>
-            <span class="brp-seal-kind">{{localize 'BRP.card.QC'}}</span>
-          </div>
-          <div class="brp-seal-body">
-            <div class="brp-seal-left">
-              <div class="brp-seal-skill">{{c.label}}<span class="brp-seal-pct">{{c.targetScore}}%</span></div>
-              <div class="brp-seal-meta">
-                {{#if (lt c.malfunction 0)}}
-                  <div class="brp-seal-line brp-seal-alert">{{localize 'BRP.malfunction'}}</div>
-                {{/if}}
+    {{#each entries as |entry|}}
+      <div class="dice-roll coc-entry" data-action="expandRoll">
+        <li class="actor-roll">
+          <header class="coc-head">
+            {{#if entry.avatar.hasSrc}}
+              <img class="open-actor coc-avatar" src="{{entry.avatar.src}}" alt="" data-tooltip="{{entry.name}}" />
+            {{else}}
+              <span class="coc-avatar coc-avatar-fallback">{{entry.avatar.fallback}}</span>
+            {{/if}}
+            <span class="coc-actor">{{entry.name}}</span>
+            <span class="coc-kind">{{localize ../kindKey}}</span>
+          </header>
+          <div class="coc-body">
+            <div class="coc-main">
+              <div class="coc-title-row">
+                <span class="coc-label">{{#if entry.label}}{{entry.label}}{{else}}{{localize entry.labelKey}}{{/if}}</span>
+                {{#if entry.showTarget}}<span class="coc-target">{{entry.target}}%</span>{{/if}}
               </div>
-            </div>
-            <div class="brp-seal-stamp{{#if (eq c.resultLevel 0)}} fumble{{/if}}{{#if (eq c.resultLevel 1)}} fail{{/if}}">
-              <span class="brp-seal-stamp-label">{{c.resultLabel}}</span>
-              <span class="brp-seal-stamp-value">{{c.rollVal}}</span>
-            </div>
-          </div>
-        </li>
-        <div class="actor-roll dice-tooltip">
-          <div class="owner-only" data-partic-id="{{c.particId}}" data-partic-type="{{c.particType}}">
-            <div class="rollHidden">{{localize 'BRP.targetScore'}}: {{c.targetScore}}</div>
-            <div class="rollHidden">{{localize 'BRP.rawScore'}}: {{c.rawScore}}</div>
-            {{#isOr (eq ../cardType 'RE') (eq ../cardType 'PP')}}
-              <div class="rollHidden">{{localize 'BRP.resistVal'}}: {{c.resistance}}</div>
-      {{else}}
-        <div class="rollHidden">{{localize 'BRP.difficulty'}}: {{c.diffLabel}}</div>
-              {{/isOr}}
-            <div class="rollHidden"> {{localize 'BRP.flatMod'}}:
-              {{#if (lt c.flatMod 0)}}
-                {{c.flatMod}}
-              {{else}}
-                +{{c.flatMod}}
+              {{#if entry.showBands}}
+                <div class="coc-bands" role="img" aria-label="{{localize 'BRP.coc.chat.bandsAria' regular=entry.bands.regular hard=entry.bands.hard extreme=entry.bands.extreme}}{{#if entry.bands.requiredKey}}{{localize 'BRP.coc.chat.ariaSep'}}{{localize 'BRP.coc.chat.bandsAriaRequired' band=(localize entry.bands.requiredKey)}}{{/if}}{{#if entry.bands.achievedKey}}{{localize 'BRP.coc.chat.ariaSep'}}{{localize 'BRP.coc.chat.bandsAriaAchieved' band=(localize entry.bands.achievedKey)}}{{/if}}">
+                  {{#each entry.bands.cells as |cell|}}
+                    <div class="coc-band{{#if cell.isRequired}} is-required{{/if}}{{#if cell.isAchieved}} is-achieved{{/if}}" data-band="{{cell.key}}">
+                      <span class="coc-band-label">{{localize cell.labelKey}}</span>
+                      <span class="coc-band-value">{{cell.value}}</span>
+                    </div>
+                  {{/each}}
+                </div>
+              {{/if}}
+              {{#if entry.dice}}
+                <div class="coc-dice" role="img" aria-label="{{#if entry.dice.hasBonus}}{{localize 'BRP.coc.chat.diceAriaBonus' n=entry.dice.bonus}}{{localize 'BRP.coc.chat.ariaSep'}}{{/if}}{{#if entry.dice.hasPenalty}}{{localize 'BRP.coc.chat.diceAriaPenalty' n=entry.dice.penalty}}{{localize 'BRP.coc.chat.ariaSep'}}{{/if}}{{localize 'BRP.coc.chat.diceAriaUnits' units=entry.dice.units}}{{#if entry.dice.hasTens}}{{localize 'BRP.coc.chat.ariaSep'}}{{localize 'BRP.coc.chat.diceAriaTens' tens=entry.dice.tensText}}{{/if}}{{#if entry.dice.hasChosenTens}}{{localize 'BRP.coc.chat.ariaSep'}}{{localize 'BRP.coc.chat.diceAriaChosenTens' tens=entry.dice.chosenTensRaw}}{{/if}}{{#if entry.dice.hasResult}}{{localize 'BRP.coc.chat.ariaSep'}}{{localize 'BRP.coc.chat.diceAriaResult' result=entry.dice.result}}{{/if}}">
+                  {{#if entry.dice.hasBonus}}<span class="coc-dice-mod is-bonus">{{localize 'BRP.coc.chat.diceModBonus' n=entry.dice.bonus}}</span>{{/if}}
+                  {{#if entry.dice.hasPenalty}}<span class="coc-dice-mod is-penalty">{{localize 'BRP.coc.chat.diceModPenalty' n=entry.dice.penalty}}</span>{{/if}}
+                  {{#if entry.dice.hasChosen}}<span class="coc-die coc-die-tens is-chosen">{{entry.dice.chosenTens}}</span>{{/if}}
+                  <span class="coc-die coc-die-units">{{entry.dice.units}}</span>
+                  {{#if entry.dice.hasDropped}}
+                    <span class="coc-dice-dropped">
+                      {{#each entry.dice.dropped as |face|}}<span class="coc-die coc-die-tens is-dropped">{{face}}</span>{{/each}}
+                    </span>
+                  {{/if}}
+                </div>
+              {{/if}}
+              {{#if entry.hasSan}}
+                <div class="coc-status coc-san{{#if entry.san.pending}} is-pending{{/if}}" aria-label="{{#if entry.san.pending}}{{#if entry.san.hasFormula}}{{localize 'BRP.coc.chat.sanPendingFormula' loss=entry.san.loss formula=entry.san.formula}}{{else}}{{localize 'BRP.coc.chat.sanPending' loss=entry.san.loss}}{{/if}}{{else}}{{#if entry.san.hasLoss}}{{#if entry.san.hasFormula}}{{localize 'BRP.coc.chat.sanAriaLossFormula' before=entry.san.before after=entry.san.after loss=entry.san.loss formula=entry.san.formula}}{{else}}{{localize 'BRP.coc.chat.sanAriaLoss' before=entry.san.before after=entry.san.after loss=entry.san.loss}}{{/if}}{{else}}{{#if entry.san.hasFormula}}{{localize 'BRP.coc.chat.sanAriaFormula' before=entry.san.before after=entry.san.after formula=entry.san.formula}}{{else}}{{localize 'BRP.coc.chat.sanAria' before=entry.san.before after=entry.san.after}}{{/if}}{{/if}}{{/if}}">
+                  <span class="coc-san-label">{{localize 'BRP.san'}}</span>
+                  {{#if entry.san.pending}}
+                    {{#if entry.san.hasLoss}}<span class="coc-san-delta">-{{entry.san.loss}}</span>{{/if}}
+                  {{else}}
+                    <span class="coc-san-before">{{entry.san.before}}</span>
+                    <span class="coc-san-arrow">→</span>
+                    <span class="coc-san-after">{{entry.san.after}}</span>
+                    {{#if entry.san.hasLoss}}<span class="coc-san-delta">-{{entry.san.loss}}</span>{{/if}}
+                  {{/if}}
+                </div>
+              {{/if}}
+              {{#if entry.hasChips}}
+                <div class="coc-chip-row">
+                  {{#each entry.chips as |chip|}}
+                    <span class="{{chip.className}}">{{localize chip.labelKey}}{{#if chip.hasTail}} {{#if chip.tailKey}}{{localize chip.tailKey}}{{else}}{{chip.tail}}{{/if}}{{/if}}</span>
+                  {{/each}}
+                </div>
               {{/if}}
             </div>
-            <div class="rollHidden">{{localize 'BRP.diceRoll'}}: {{c.diceRolled}}</div>
-            <div class="rollHidden"> {{localize 'BRP.critical'}}: {{dmgCritForm}}</div>
-            <div class="rollHidden"> {{localize 'BRP.special'}}: {{dmgSpecForm}}</div>
-            <div class="rollHidden bottom-line"> {{localize 'BRP.normal'}}: {{dmgNormForm}}</div>
-
+            <div class="coc-stamp {{entry.stamp.tone}}">
+              <span class="coc-stamp-label">{{#if entry.stamp.label}}{{entry.stamp.label}}{{else}}{{localize entry.stamp.labelKey}}{{/if}}</span>
+              <span class="coc-stamp-value">{{entry.stamp.value}}</span>
+            </div>
+          </div>
+          {{#if entry.hasLuck}}
+            <footer class="coc-luck owner-only luck-controls brp-seal-luck" data-partic-id="{{entry.luck.particId}}" data-partic-type="{{entry.luck.particType}}">
+              {{#if entry.luck.hasBalance}}
+                <span class="coc-luck-label">{{localize 'BRP.luck.label'}}</span>
+                {{#if entry.luck.hasValue}}<span class="coc-luck-value">{{entry.luck.value}}</span>{{/if}}
+                {{#if entry.luck.hasMax}}<span class="coc-luck-max">/ {{entry.luck.max}}</span>{{/if}}
+              {{/if}}
+              {{#if entry.luck.hasOriginal}}
+                <span class="coc-luck-origin" title="{{localize 'BRP.coc.chat.luckOriginTitle'}}">{{localize 'BRP.coc.chat.luckOrigin' value=entry.luck.original}}</span>
+              {{/if}}
+              {{#if entry.luck.buttons}}
+                <div class="flexrow coc-luck-actions" data-tooltip="{{localize 'BRP.luck.spendHint'}}">
+                  <button type="button" class="cardbutton" data-preset="luck-spend-1" data-index="{{entry.index}}">-1</button>
+                  <button type="button" class="cardbutton" data-preset="luck-spend-5" data-index="{{entry.index}}">-5</button>
+                  <button type="button" class="cardbutton" data-preset="luck-spend-10" data-index="{{entry.index}}">-10</button>
+                  <button type="button" class="cardbutton" data-preset="luck-spend-custom" data-index="{{entry.index}}">{{localize 'BRP.luck.custom'}}</button>
+                </div>
+              {{/if}}
+            </footer>
+          {{/if}}
+        </li>
+        <div class="actor-roll dice-tooltip">
+          <div class="owner-only" data-partic-id="{{entry.raw.particId}}" data-partic-type="{{entry.raw.particType}}">
+            <div class="rollHidden">{{localize 'BRP.targetScore'}}: {{entry.raw.targetScore}}</div>
+            <div class="rollHidden">{{localize 'BRP.rawScore'}}: {{entry.raw.rawScore}}</div>
+            {{#if entry.raw.originalRawScore}}
+              <div class="rollHidden">{{localize 'BRP.luck.originalScore'}}: {{entry.raw.originalRawScore}}</div>
+            {{/if}}
+            {{#if entry.showResistance}}
+              <div class="rollHidden">{{localize 'BRP.resistVal'}}: {{entry.raw.resistance}}</div>
+            {{else}}
+              <div class="rollHidden">{{localize 'BRP.difficulty'}}: {{entry.raw.diffLabel}}</div>
+            {{/if}}
+            <div class="rollHidden"> {{localize 'BRP.flatMod'}}:
+              {{#if (lt entry.raw.flatMod 0)}}
+                {{entry.raw.flatMod}}
+              {{else}}
+                +{{entry.raw.flatMod}}
+              {{/if}}
+            </div>
+            <div class="rollHidden">{{localize 'BRP.diceRoll'}}: {{entry.raw.diceRolled}}</div>
+            <div class="rollHidden"> {{localize 'BRP.critical'}}: {{entry.raw.dmgCritForm}}</div>
+            <div class="rollHidden"> {{localize 'BRP.special'}}: {{entry.raw.dmgSpecForm}}</div>
+            <div class="rollHidden bottom-line"> {{localize 'BRP.normal'}}: {{entry.raw.dmgNormForm}}</div>
           </div>
         </div>
-        {{#if (gt c.resultLevel 1)}}
-          <div class='quick-combat centre brp-seal-damage' data-tooltip="{{localize 'BRP.damagesAbbrHint'}}">{{localize 'BRP.damagesAbbr'}}: {{dmgCrit}}/{{dmgSpec}}[{{specLabel}}]/{{dmgNorm}}</div>
-        {{/if}}
       </div>
     {{/each}}
   </ol>

@@ -1,28 +1,59 @@
-<form class="brp gr-card mt-declare-card" data-mt-declare-card>
-  <div class="">
-    <div class="bold">{{localize 'BRP.card.CD'}}</div>
-    <ol class="gr-list">
-      {{#each chatCard as |c key|}}
-        <div class="dice-roll" data-mt-declare-entry>
-          <li class='actor-roll'>
-            <img class="open-actor" src="{{c.particImg}}" height="60" width="60" data-tooltip="{{c.particName}}" />
-            <div class="roll-details">
-              <div class="header roll-truncate">
-                <div class='name'>
-                  <span class="tag">{{c.label}} ({{c.targetScore}}%)</span>
+<form class="brp gr-card mt-declare-card {{cardClass}}" data-mt-declare-card data-coc-kind="{{dataKind}}" data-coc-state="{{state}}">
+  <ol class="gr-list">
+    {{#each entries as |entry|}}
+      <div class="dice-roll coc-entry" data-mt-declare-entry data-action="expandRoll">
+        <li class="actor-roll">
+          <header class="coc-head">
+            {{#if entry.avatar.hasSrc}}
+              <img class="open-actor coc-avatar" src="{{entry.avatar.src}}" alt="" data-tooltip="{{entry.name}}" />
+            {{else}}
+              <span class="coc-avatar coc-avatar-fallback">{{entry.avatar.fallback}}</span>
+            {{/if}}
+            <span class="coc-actor">{{entry.name}}</span>
+            <span class="coc-kind">{{localize ../kindKey}}</span>
+          </header>
+          <div class="coc-body">
+            <div class="coc-main">
+              <div class="coc-title-row">
+                <span class="coc-label">{{#if entry.label}}{{entry.label}}{{else}}{{localize entry.labelKey}}{{/if}}</span>
+                {{#if entry.hasTarget}}<span class="coc-target">{{entry.target}}%</span>{{/if}}
+              </div>
+              {{#if entry.dice.visible}}
+                <div class="coc-dice" data-mt-declare-dice role="img" aria-label="{{#if entry.dice.hasBonus}}{{localize 'BRP.coc.chat.diceAriaBonus' n=entry.dice.bonus}}{{localize 'BRP.coc.chat.ariaSep'}}{{/if}}{{#if entry.dice.hasPenalty}}{{localize 'BRP.coc.chat.diceAriaPenalty' n=entry.dice.penalty}}{{localize 'BRP.coc.chat.ariaSep'}}{{/if}}{{localize 'BRP.coc.chat.diceAriaUnits' units=entry.dice.units}}{{#if entry.dice.hasTens}}{{localize 'BRP.coc.chat.ariaSep'}}{{localize 'BRP.coc.chat.diceAriaTens' tens=entry.dice.tensText}}{{/if}}{{#if entry.dice.hasChosenTens}}{{localize 'BRP.coc.chat.ariaSep'}}{{localize 'BRP.coc.chat.diceAriaChosenTens' tens=entry.dice.chosenTensRaw}}{{/if}}{{#if entry.dice.hasResult}}{{localize 'BRP.coc.chat.ariaSep'}}{{localize 'BRP.coc.chat.diceAriaResult' result=entry.dice.result}}{{/if}}">
+                  {{#if entry.dice.hasBonus}}<span class="coc-dice-mod is-bonus">{{localize 'BRP.coc.chat.diceModBonus' n=entry.dice.bonus}}</span>{{/if}}
+                  {{#if entry.dice.hasPenalty}}<span class="coc-dice-mod is-penalty">{{localize 'BRP.coc.chat.diceModPenalty' n=entry.dice.penalty}}</span>{{/if}}
+                  {{#if entry.dice.hasChosen}}<span class="coc-die coc-die-tens is-chosen">{{entry.dice.chosenTens}}</span>{{/if}}
+                  <span class="coc-die coc-die-units">{{entry.dice.units}}</span>
+                  {{#if entry.dice.hasDropped}}
+                    <span class="coc-dice-dropped">
+                      {{#each entry.dice.dropped as |face|}}<span class="coc-die coc-die-tens is-dropped">{{face}}</span>{{/each}}
+                    </span>
+                  {{/if}}
+                </div>
+              {{else}}
+                {{#if entry.dice.detailPresent}}
+                  <span class="coc-sr-only" data-mt-declare-dice hidden></span>
+                {{/if}}
+              {{/if}}
+              <div class="coc-damage-block">
+                <div class="coc-damage-main" data-mt-declare-damage>
+                  <span class="coc-damage-label">{{localize 'BRP.coc.damageRoll'}}</span>
+                  {{#if entry.damage.hasTotal}}<span class="coc-damage-total">{{entry.damage.total}}</span>{{/if}}
+                  {{#if entry.damage.hasFormula}}<span class="coc-damage-formula">{{entry.damage.formula}}</span>{{/if}}
+                </div>
+                <div class="coc-damage-faces{{#unless entry.damage.hasFaces}} coc-sr-only{{/unless}}" data-mt-declare-damage-faces{{#unless entry.damage.hasFaces}} hidden{{/unless}}{{#if entry.damage.hasFaces}} aria-label="{{localize 'BRP.coc.chat.damageFacesAria' faces=entry.damage.facesText}}"{{/if}}>
+                  {{#each entry.damage.faces as |face|}}<span class="coc-die">{{face}}</span>{{/each}}
                 </div>
               </div>
-              <span class="pending bold" data-mt-declare-hit>{{localize 'BRP.coc.hit'}}: {{c.rollVal}}{{#if c.bandLabel}} · {{c.bandLabel}}{{/if}}</span>
-              {{#if c.diceDetail}}
-                <span class="pending" data-mt-declare-dice>{{localize 'BRP.coc.dicePool'}}: {{c.diceDetail.formula}} [{{c.diceDetail.faces}}]{{#if c.diceDetail.bonus}} +{{c.diceDetail.bonus}} {{localize 'BRP.coc.bonusDie'}}{{/if}}{{#if c.diceDetail.penalty}} +{{c.diceDetail.penalty}} {{localize 'BRP.coc.penaltyDie'}}{{/if}} · {{localize 'BRP.coc.chosenTens'}}: {{c.diceDetail.chosenTens}}</span>
-              {{/if}}
-              <span class="pending bold" data-mt-declare-damage>{{localize 'BRP.coc.damageRoll'}}: {{c.damage.formula}} = {{c.damage.total}}</span>
-              <span class="pending" data-mt-declare-damage-faces>{{localize 'BRP.coc.damageFaces'}}: [{{c.damage.faces}}]</span>
-              <span class="pending" data-mt-declare-note>{{localize 'BRP.coc.declareNote'}}</span>
+              <span class="coc-sr-only" data-mt-declare-note hidden>{{localize entry.noteKey}}</span>
             </div>
-          </li>
-        </div>
-      {{/each}}
-    </ol>
-  </div>
+            <div class="coc-stamp {{entry.stamp.tone}}" data-mt-declare-hit>
+              <span class="coc-stamp-label">{{#if entry.stamp.label}}{{entry.stamp.label}}{{else}}{{localize entry.stamp.labelKey}}{{/if}}</span>
+              <span class="coc-stamp-value">{{entry.stamp.value}}</span>
+            </div>
+          </div>
+        </li>
+      </div>
+    {{/each}}
+  </ol>
 </form>

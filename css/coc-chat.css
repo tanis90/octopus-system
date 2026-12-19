@@ -1,0 +1,808 @@
+/* ==========================================================================
+   CoC 聊天卡 · 纸墨重排版（templates/chat/roll-*.html + module/apps/coc-chat-view.mjs）
+   规则：只用版式、层级、印章、难度阶梯与骰子筹码表意；选择器收在 .gr-card.coc-card 内，
+        避免命中角色卡原有的 .brp.coc-card / .brp .actor-roll 规则。
+   重量阶梯：卡框 2px 墨线 > 抬头分隔 1px 墨线 > 条目分隔 1px 淡线；2px 只留给结果印章。
+   颜色 / 字号全部消费 --av-* token，并带 ui-tokens.css :root 的纸墨回退值。
+   ========================================================================== */
+/* ==========================================================================
+   CoC 检定请求卡（templates/chat/roll-request.html）
+   ========================================================================== */
+.coc-request-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 10px;
+  border: var(--av-line, 2px) solid var(--av-border, #16130f);
+  border-radius: var(--av-radius, 0);
+  background: var(--av-bg-raised, #faf7ee);
+  color: var(--av-text, #16130f);
+  font-family: var(--av-font, Georgia, "Noto Serif SC", "Source Han Serif SC", "Songti SC", "SimSun", "Microsoft YaHei", serif);
+  font-size: var(--av-fs-sm, 13px);
+  line-height: 1.4;
+}
+.coc-request-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+}
+.coc-request-actor {
+  color: var(--av-text-dim, #57503f);
+  font-size: var(--av-fs-xs, 12px);
+}
+.coc-request-label {
+  color: var(--av-text, #16130f);
+  font-family: var(--av-font-display, Georgia, "Noto Serif SC", "Source Han Serif SC", "Songti SC", "SimSun", "Microsoft YaHei", serif);
+  font-size: var(--av-fs-md, 14px);
+  font-weight: 700;
+}
+.coc-request-target {
+  margin-left: auto;
+  color: var(--av-text-dim, #57503f);
+  font-family: var(--av-font-num, "Roboto Mono", "Noto Sans Mono CJK SC", ui-monospace, monospace);
+  font-size: var(--av-fs-xs, 12px);
+  font-weight: 700;
+}
+.coc-request-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  color: var(--av-text-dim, #57503f);
+  font-size: var(--av-fs-xs, 12px);
+}
+.coc-request-san {
+  color: var(--av-danger, #7a2e22);
+}
+.coc-request-roll {
+  align-self: flex-start;
+  appearance: none;
+  margin: 0;
+  padding: 4px 12px;
+  border: var(--av-line, 2px) solid var(--av-border, #16130f);
+  border-radius: var(--av-radius, 0);
+  background: var(--av-accent, #16130f);
+  color: var(--av-on-accent, #f2ede1);
+  font-family: var(--av-font, Georgia, "Noto Serif SC", "Source Han Serif SC", "Songti SC", "SimSun", "Microsoft YaHei", serif);
+  font-size: var(--av-fs-xs, 12px);
+  font-weight: 700;
+  line-height: 1.4;
+  cursor: pointer;
+  box-shadow: none;
+  text-shadow: none;
+}
+.coc-request-roll:hover, .coc-request-roll:focus-visible {
+  background: var(--av-bg-raised, #faf7ee);
+  color: var(--av-text, #16130f);
+  outline: var(--av-line, 2px) solid var(--av-border, #16130f);
+  outline-offset: -1px;
+}
+
+.chat-message:has(.coc-card) { background:transparent; border:none; padding:0; }
+.chat-message:has(.coc-card) .mt-msg-header { margin-bottom:2px; }
+.chat-message:has(.coc-card) .mt-msg-header .mt-msg-avatar, .chat-message:has(.coc-card) .mt-msg-header .mt-msg-sender { display:none; }
+.chat-message:has(.coc-card) .mt-msg-header:not(:has(.mt-msg-whisper)) { display:none; }
+.gr-card.coc-card {
+  display:flex;
+  flex-direction:column;
+  width:100%;
+  max-width:100%;
+  min-width:0;
+  margin:0;
+  padding:0;
+  background:var(--av-bg-raised, #faf7ee);
+  border:var(--av-line, 2px) solid var(--av-border, #16130f);
+  border-radius:0;
+  box-shadow:none;
+  color:var(--av-text, #16130f);
+  font-family:var(--av-font, Georgia, "Noto Serif SC", "Source Han Serif SC", "Songti SC", "SimSun", "Microsoft YaHei", serif);
+  font-size:var(--av-fs-sm, 13px);
+  line-height:1.35;
+  overflow:hidden;
+}
+.gr-card.coc-card * { box-sizing:border-box; }
+
+/* 抬头：谁在掷、掷的是哪一类 */
+.gr-card.coc-card .coc-head {
+  display:flex;
+  align-items:center;
+  gap:8px;
+  min-width:0;
+  padding:7px 12px;
+  background:var(--av-bg-deep, #eae3d0);
+  border-bottom:1px solid var(--av-border, #16130f);
+}
+.gr-card.coc-card .coc-head-group { padding:7px 12px; }
+.gr-card.coc-card .coc-card-title {
+  min-width:0;
+  color:var(--av-text, #16130f);
+  font-family:var(--av-font-display, Georgia, "Noto Serif SC", "Source Han Serif SC", "Songti SC", "SimSun", "Microsoft YaHei", serif);
+  font-size:var(--av-fs-lg, 15px);
+  font-weight:700;
+  letter-spacing:.02em;
+  line-height:1.2;
+}
+.gr-card.coc-card .coc-avatar {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  flex:0 0 26px;
+  width:26px;
+  height:26px;
+  padding:0;
+  border:1px solid var(--av-border, #16130f);
+  border-radius:0;
+  background:var(--av-bg-raised, #faf7ee);
+  color:var(--av-text, #16130f);
+  font-family:var(--av-font-display, Georgia, "Noto Serif SC", "Source Han Serif SC", "Songti SC", "SimSun", "Microsoft YaHei", serif);
+  font-size:var(--av-fs-xs, 12px);
+  font-weight:700;
+  object-fit:cover;
+  overflow:hidden;
+}
+.gr-card.coc-card .coc-avatar-sm { flex-basis:22px; width:22px; height:22px; }
+.gr-card.coc-card .coc-avatar-fallback { display:inline-flex; line-height:1; }
+.gr-card.coc-card .coc-actor {
+  min-width:0;
+  overflow:hidden;
+  color:var(--av-text, #16130f);
+  font-family:var(--av-font-display, Georgia, "Noto Serif SC", "Source Han Serif SC", "Songti SC", "SimSun", "Microsoft YaHei", serif);
+  font-size:var(--av-fs-lg, 15px);
+  font-weight:700;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+.gr-card.coc-card .coc-kind {
+  flex:none;
+  margin-left:auto;
+  padding:1px 6px;
+  border:1px solid var(--av-divider, color-mix(in srgb, var(--av-ink, #16130f) 25%, transparent));
+  border-radius:0;
+  color:var(--av-text-dim, #57503f);
+  font-family:var(--av-font, Georgia, "Noto Serif SC", "Source Han Serif SC", "Songti SC", "SimSun", "Microsoft YaHei", serif);
+  font-size:var(--av-fs-2xs, 11px);
+  font-weight:700;
+  letter-spacing:.08em;
+  line-height:1.4;
+  white-space:nowrap;
+}
+
+/* 主体：左「掷什么 / 怎么掷」，右「结果印章」 */
+.gr-card.coc-card .coc-entry { display:flex; flex-direction:column; min-width:0; }
+.gr-card.coc-card .coc-entry + .coc-entry { border-top:1px solid var(--av-divider, color-mix(in srgb, var(--av-ink, #16130f) 25%, transparent)); }
+.gr-card.coc-card .coc-body {
+  display:grid;
+  grid-template-columns:minmax(0, 1fr) auto;
+  align-items:stretch;
+  gap:12px;
+  min-width:0;
+  padding:12px;
+}
+.gr-card.coc-card .coc-main { display:flex; flex-direction:column; gap:8px; min-width:0; }
+.gr-card.coc-card .coc-title-row {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:baseline;
+  gap:6px;
+  min-width:0;
+}
+.gr-card.coc-card .coc-label {
+  min-width:0;
+  color:var(--av-text, #16130f);
+  font-family:var(--av-font-display, Georgia, "Noto Serif SC", "Source Han Serif SC", "Songti SC", "SimSun", "Microsoft YaHei", serif);
+  font-size:var(--av-fs-xl, 16px);
+  font-weight:700;
+  line-height:1.25;
+  overflow-wrap:anywhere;
+}
+.gr-card.coc-card .coc-target {
+  flex:none;
+  color:var(--av-text-dim, #57503f);
+  font-family:var(--av-font-num, "Roboto Mono", "Noto Sans Mono CJK SC", ui-monospace, monospace);
+  font-size:var(--av-fs-sm, 13px);
+  font-weight:700;
+  white-space:nowrap;
+}
+
+/* 难度阶梯：一条三格刻度带——需要哪一格描墨框，掷到哪一格反白 */
+.gr-card.coc-card .coc-bands {
+  display:grid;
+  grid-template-columns:repeat(3, minmax(0, 1fr));
+  min-width:0;
+  border:1px solid var(--av-border, #16130f);
+  border-radius:0;
+}
+.gr-card.coc-card .coc-band {
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  gap:2px;
+  min-width:0;
+  padding:4px 2px 5px;
+  border-left:1px solid var(--av-divider, color-mix(in srgb, var(--av-ink, #16130f) 25%, transparent));
+  border-radius:0;
+  color:var(--av-text-dim, #57503f);
+  text-align:center;
+}
+.gr-card.coc-card .coc-band:first-child { border-left:0; }
+.gr-card.coc-card .coc-band-label {
+  color:inherit;
+  font-family:var(--av-font, Georgia, "Noto Serif SC", "Source Han Serif SC", "Songti SC", "SimSun", "Microsoft YaHei", serif);
+  font-size:var(--av-fs-2xs, 11px);
+  font-weight:700;
+  letter-spacing:.06em;
+  line-height:1.2;
+  white-space:nowrap;
+}
+.gr-card.coc-card .coc-band-value {
+  color:var(--av-text, #16130f);
+  font-family:var(--av-font-num, "Roboto Mono", "Noto Sans Mono CJK SC", ui-monospace, monospace);
+  font-size:var(--av-fs-lg, 15px);
+  font-weight:700;
+  line-height:1.1;
+}
+.gr-card.coc-card .coc-band.is-required {
+  color:var(--av-text, #16130f);
+  background-image:repeating-linear-gradient(135deg, color-mix(in srgb, var(--av-text, #16130f) 11%, transparent) 0 1px, transparent 1px 6px);
+}
+.gr-card.coc-card .coc-band.is-achieved { background-image:none; background-color:var(--av-invert-bg, var(--av-ink, #16130f)); color:var(--av-invert-fg, var(--av-paper, #f2ede1)); }
+.gr-card.coc-card .coc-band.is-achieved .coc-band-label, .gr-card.coc-card .coc-band.is-achieved .coc-band-value { color:var(--av-invert-fg, var(--av-paper, #f2ede1)); }
+
+/* 骰池：采用十位（反白）紧贴个位（描边），连读即结果；落选十位靠右虚线划掉 */
+.gr-card.coc-card .coc-dice {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:3px;
+  min-width:0;
+}
+.gr-card.coc-card .coc-dice-mod {
+  display:inline-flex;
+  align-items:center;
+  flex:none;
+  height:26px;
+  margin-right:6px;
+  padding:0 6px;
+  border:1px solid currentColor;
+  border-radius:0;
+  font-family:var(--av-font, Georgia, "Noto Serif SC", "Source Han Serif SC", "Songti SC", "SimSun", "Microsoft YaHei", serif);
+  font-size:var(--av-fs-2xs, 11px);
+  font-weight:700;
+  letter-spacing:.04em;
+  line-height:1;
+  white-space:nowrap;
+}
+.gr-card.coc-card .coc-dice-mod.is-bonus { color:var(--av-success, #3f5a3a); }
+.gr-card.coc-card .coc-dice-mod.is-penalty { color:var(--av-danger, #7a2e22); }
+.gr-card.coc-card .coc-die {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  flex:0 0 26px;
+  width:26px;
+  height:26px;
+  padding:0;
+  border:1px solid var(--av-border, #16130f);
+  border-radius:0;
+  background:var(--av-bg-raised, #faf7ee);
+  color:var(--av-text, #16130f);
+  font-family:var(--av-font-num, "Roboto Mono", "Noto Sans Mono CJK SC", ui-monospace, monospace);
+  font-size:var(--av-fs-sm, 13px);
+  font-weight:700;
+  line-height:1;
+}
+.gr-card.coc-card .coc-die-tens.is-chosen {
+  border-color:var(--av-invert-bg, var(--av-ink, #16130f));
+  background:var(--av-invert-bg, var(--av-ink, #16130f));
+  color:var(--av-invert-fg, var(--av-paper, #f2ede1));
+}
+.gr-card.coc-card .coc-die-units { border-width:2px; }
+.gr-card.coc-card .coc-dice-dropped { display:inline-flex; align-items:center; gap:3px; margin-left:7px; }
+.gr-card.coc-card .coc-die.is-dropped {
+  border-style:dashed;
+  border-color:var(--av-text-dim, #57503f);
+  background:transparent;
+  color:var(--av-text-dim, #57503f);
+  text-decoration:line-through;
+  opacity:.7;
+}
+
+/* SAN：原值 → 现值，损失做成实底绯签 */
+.gr-card.coc-card .coc-status {
+  display:inline-flex;
+  flex-wrap:wrap;
+  align-items:baseline;
+  align-self:flex-start;
+  gap:6px;
+  min-width:0;
+}
+.gr-card.coc-card .coc-san-label {
+  color:var(--av-text-dim, #57503f);
+  font-family:var(--av-font, Georgia, "Noto Serif SC", "Source Han Serif SC", "Songti SC", "SimSun", "Microsoft YaHei", serif);
+  font-size:var(--av-fs-2xs, 11px);
+  font-weight:700;
+  letter-spacing:.08em;
+}
+.gr-card.coc-card .coc-san-before {
+  color:var(--av-text-dim, #57503f);
+  font-family:var(--av-font-num, "Roboto Mono", "Noto Sans Mono CJK SC", ui-monospace, monospace);
+  font-size:var(--av-fs-md, 14px);
+}
+.gr-card.coc-card .coc-san-arrow { color:var(--av-text-dim, #57503f); font-family:var(--av-font-num, "Roboto Mono", "Noto Sans Mono CJK SC", ui-monospace, monospace); font-size:var(--av-fs-xs, 12px); }
+.gr-card.coc-card .coc-san-after {
+  color:var(--av-text, #16130f);
+  font-family:var(--av-font-num, "Roboto Mono", "Noto Sans Mono CJK SC", ui-monospace, monospace);
+  font-size:var(--av-fs-2xl, 22px);
+  font-weight:700;
+  line-height:1;
+}
+.gr-card.coc-card .coc-san-delta {
+  align-self:center;
+  padding:1px 5px;
+  border:1px solid var(--av-danger, #7a2e22);
+  border-radius:0;
+  background:var(--av-danger, #7a2e22);
+  color:var(--av-on-danger, #fffdf8);
+  font-family:var(--av-font-num, "Roboto Mono", "Noto Sans Mono CJK SC", ui-monospace, monospace);
+  font-size:var(--av-fs-xs, 12px);
+  font-weight:700;
+  line-height:1.25;
+}
+.gr-card.coc-card .coc-san.is-pending .coc-san-delta {
+  border-style:dashed;
+  background:transparent;
+  color:var(--av-danger, #7a2e22);
+}
+
+/* 语义签：伤害 / HP / 急救 / 故障 / 疯狂 */
+.gr-card.coc-card .coc-chip-row { display:flex; flex-wrap:wrap; align-items:center; gap:5px; min-width:0; }
+.gr-card.coc-card .coc-chip {
+  display:inline-flex;
+  align-items:center;
+  gap:4px;
+  max-width:100%;
+  padding:2px 6px;
+  border:1px solid var(--av-divider, color-mix(in srgb, var(--av-ink, #16130f) 25%, transparent));
+  border-radius:0;
+  background:var(--av-bg-raised, #faf7ee);
+  color:var(--av-text, #16130f);
+  font-family:var(--av-font, Georgia, "Noto Serif SC", "Source Han Serif SC", "Songti SC", "SimSun", "Microsoft YaHei", serif);
+  font-size:var(--av-fs-xs, 12px);
+  font-weight:700;
+  line-height:1.3;
+  overflow-wrap:anywhere;
+}
+.gr-card.coc-card .coc-chip.is-success { border-color:currentColor; color:var(--av-success, #3f5a3a); }
+.gr-card.coc-card .coc-chip.is-danger { border-color:currentColor; color:var(--av-danger, #7a2e22); }
+.gr-card.coc-card .coc-chip.is-warn { border-color:currentColor; color:var(--av-warn, #6b4f24); }
+.gr-card.coc-card .coc-chip.is-muted { border-style:dashed; opacity:.6; }
+.gr-card.coc-card .coc-chip.coc-formula-chip {
+  padding-left:0;
+  border-color:transparent;
+  background:transparent;
+  color:var(--av-text-dim, #57503f);
+  font-family:var(--av-font-num, "Roboto Mono", "Noto Sans Mono CJK SC", ui-monospace, monospace);
+  font-size:var(--av-fs-sm, 13px);
+}
+.gr-card.coc-card .coc-damage-chip { gap:3px; }
+.gr-card.coc-card .coc-damage-chip .coc-damage-total {
+  color:var(--av-text, #16130f);
+  font-family:var(--av-font-num, "Roboto Mono", "Noto Sans Mono CJK SC", ui-monospace, monospace);
+  font-size:var(--av-fs-lg, 15px);
+  font-weight:700;
+  line-height:1;
+}
+.gr-card.coc-card .coc-damage-chip .coc-damage-formula {
+  color:var(--av-text-dim, #57503f);
+  font-family:var(--av-font-num, "Roboto Mono", "Noto Sans Mono CJK SC", ui-monospace, monospace);
+  font-size:var(--av-fs-xs, 12px);
+  font-weight:700;
+}
+.gr-card.coc-card .coc-chip-sep { color:var(--av-text-dim, #57503f); font-weight:400; }
+.gr-card.coc-card .coc-chip-tag { color:var(--av-text-dim, #57503f); font-size:var(--av-fs-2xs, 11px); font-weight:700; }
+.gr-card.coc-card .coc-hp-chip { font-family:var(--av-font-num, "Roboto Mono", "Noto Sans Mono CJK SC", ui-monospace, monospace); }
+
+/* 结果印章：全卡唯一的 2px 框；极值再加一道内框成双线印 */
+.gr-card.coc-card .coc-stamp {
+  --coc-tone:var(--av-text, #16130f);
+  --coc-wash:transparent;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  align-self:stretch;
+  flex:none;
+  gap:3px;
+  min-width:84px;
+  padding:8px 10px;
+  border:var(--av-line, 2px) solid var(--coc-tone);
+  border-radius:0;
+  background:var(--coc-wash);
+  color:var(--coc-tone);
+  text-align:center;
+}
+.gr-card.coc-card .coc-stamp.is-success { --coc-tone:var(--av-success, #3f5a3a); --coc-wash:color-mix(in srgb, var(--av-success, #3f5a3a) 8%, transparent); }
+.gr-card.coc-card .coc-stamp.is-fail { --coc-tone:var(--av-danger, #7a2e22); --coc-wash:color-mix(in srgb, var(--av-danger, #7a2e22) 8%, transparent); }
+.gr-card.coc-card .coc-stamp.is-critical {
+  --coc-tone:var(--av-success, #3f5a3a);
+  --coc-wash:color-mix(in srgb, var(--av-success, #3f5a3a) 16%, transparent);
+  box-shadow:inset 0 0 0 2px var(--av-bg-raised, #faf7ee), inset 0 0 0 3px var(--coc-tone);
+}
+.gr-card.coc-card .coc-stamp.is-fumble {
+  --coc-tone:var(--av-danger, #7a2e22);
+  --coc-wash:color-mix(in srgb, var(--av-danger, #7a2e22) 16%, transparent);
+  box-shadow:inset 0 0 0 2px var(--av-bg-raised, #faf7ee), inset 0 0 0 3px var(--coc-tone);
+}
+.gr-card.coc-card .coc-stamp.is-compact { min-width:66px; padding:6px 8px; }
+.gr-card.coc-card .coc-stamp-label {
+  order:2;
+  color:currentColor;
+  font-family:var(--av-font-display, Georgia, "Noto Serif SC", "Source Han Serif SC", "Songti SC", "SimSun", "Microsoft YaHei", serif);
+  font-size:var(--av-fs-xs, 12px);
+  font-weight:700;
+  letter-spacing:.06em;
+  line-height:1.2;
+  white-space:nowrap;
+}
+.gr-card.coc-card .coc-stamp-value {
+  order:1;
+  color:currentColor;
+  font-family:var(--av-font-num, "Roboto Mono", "Noto Sans Mono CJK SC", ui-monospace, monospace);
+  font-size:34px;
+  font-weight:700;
+  line-height:1;
+}
+.gr-card.coc-card .coc-stamp.is-compact .coc-stamp-value { font-size:26px; }
+/* 暗皮：印章色相向正文提亮一档，保证 34px 骰值与小字标签在墨底上都读得清 */
+:root[data-mt-skin="dark"] .gr-card.coc-card .coc-stamp.is-success, :root[data-mt-skin="dark"] .gr-card.coc-card .coc-stamp.is-critical { --coc-tone:color-mix(in srgb, var(--av-success, #3f5a3a) 62%, var(--av-text, #16130f)); }
+:root[data-mt-skin="dark"] .gr-card.coc-card .coc-stamp.is-fail, :root[data-mt-skin="dark"] .gr-card.coc-card .coc-stamp.is-fumble { --coc-tone:color-mix(in srgb, var(--av-danger, #7a2e22) 62%, var(--av-text, #16130f)); }
+
+/* 幸运底栏：余额在左，燃运按钮在右 */
+.gr-card.coc-card .coc-luck {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:8px;
+  min-width:0;
+  margin:0;
+  padding:6px 12px 8px;
+  border-top:1px solid var(--av-divider, color-mix(in srgb, var(--av-ink, #16130f) 25%, transparent));
+  background:var(--av-bg-deep, #eae3d0);
+}
+.gr-card.coc-card .coc-luck-label {
+  color:var(--av-text-dim, #57503f);
+  font-family:var(--av-font, Georgia, "Noto Serif SC", "Source Han Serif SC", "Songti SC", "SimSun", "Microsoft YaHei", serif);
+  font-size:var(--av-fs-2xs, 11px);
+  font-weight:700;
+  letter-spacing:.08em;
+}
+.gr-card.coc-card .coc-luck-value {
+  color:var(--av-text, #16130f);
+  font-family:var(--av-font-num, "Roboto Mono", "Noto Sans Mono CJK SC", ui-monospace, monospace);
+  font-size:var(--av-fs-xl, 16px);
+  font-weight:700;
+  line-height:1;
+}
+.gr-card.coc-card .coc-luck-max {
+  color:var(--av-text-dim, #57503f);
+  font-family:var(--av-font-num, "Roboto Mono", "Noto Sans Mono CJK SC", ui-monospace, monospace);
+  font-size:var(--av-fs-xs, 12px);
+}
+.gr-card.coc-card .coc-luck-origin {
+  padding:1px 5px;
+  border:1px solid var(--av-divider, color-mix(in srgb, var(--av-ink, #16130f) 25%, transparent));
+  border-radius:0;
+  color:var(--av-text-dim, #57503f);
+  font-family:var(--av-font-num, "Roboto Mono", "Noto Sans Mono CJK SC", ui-monospace, monospace);
+  font-size:var(--av-fs-2xs, 11px);
+  font-weight:700;
+  line-height:1.3;
+  white-space:nowrap;
+}
+.gr-card.coc-card .coc-luck-actions {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:5px;
+  margin-left:auto;
+}
+.gr-card.coc-card .coc-luck .cardbutton, .gr-card.coc-card .coc-luck-actions .cardbutton {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  min-height:26px;
+  margin:0;
+  padding:2px 9px;
+  border:1px solid var(--av-border, #16130f);
+  border-radius:0;
+  background:var(--av-bg-raised, #faf7ee);
+  color:var(--av-text, #16130f);
+  font-family:var(--av-font-num, "Roboto Mono", "Noto Sans Mono CJK SC", ui-monospace, monospace);
+  font-size:var(--av-fs-xs, 12px);
+  font-weight:700;
+  line-height:1.2;
+  text-decoration:none;
+  cursor:pointer;
+  box-shadow:none;
+  text-shadow:none;
+}
+.gr-card.coc-card .coc-luck .cardbutton:hover, .gr-card.coc-card .coc-luck-actions .cardbutton:hover {
+  border-color:var(--av-invert-bg, var(--av-ink, #16130f));
+  background:var(--av-invert-bg, var(--av-ink, #16130f));
+  color:var(--av-invert-fg, var(--av-paper, #f2ede1));
+}
+
+/* 疯狂发作区块（owner 模板原节点） */
+.gr-card.coc-card .madness-section {
+  padding:10px 12px;
+  border-top:1px solid var(--av-border, #16130f);
+  background:var(--av-bg-deep, #eae3d0);
+  color:var(--av-text, #16130f);
+  font-family:var(--av-font, Georgia, "Noto Serif SC", "Source Han Serif SC", "Songti SC", "SimSun", "Microsoft YaHei", serif);
+  font-size:var(--av-fs-sm, 13px);
+  line-height:1.5;
+}
+.gr-card.coc-card .madness-section .bold {
+  color:var(--av-text, #16130f);
+  font-family:var(--av-font-display, Georgia, "Noto Serif SC", "Source Han Serif SC", "Songti SC", "SimSun", "Microsoft YaHei", serif);
+  font-size:var(--av-fs-md, 14px);
+  font-weight:700;
+}
+.gr-card.coc-card .madness-section .flexrow {
+  display:flex;
+  flex-wrap:wrap;
+  gap:6px;
+  margin-top:6px;
+}
+.gr-card.coc-card .madness-section .cardbutton {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  min-height:26px;
+  margin:0;
+  padding:2px 9px;
+  border:1px solid var(--av-border, #16130f);
+  border-radius:0;
+  background:var(--av-bg-raised, #faf7ee);
+  color:var(--av-text, #16130f);
+  font-family:var(--av-font, Georgia, "Noto Serif SC", "Source Han Serif SC", "Songti SC", "SimSun", "Microsoft YaHei", serif);
+  font-size:var(--av-fs-xs, 12px);
+  font-weight:700;
+  line-height:1.2;
+  cursor:pointer;
+  box-shadow:none;
+}
+.gr-card.coc-card .madness-section .cardbutton:hover {
+  border-color:var(--av-invert-bg, var(--av-ink, #16130f));
+  background:var(--av-invert-bg, var(--av-ink, #16130f));
+  color:var(--av-invert-fg, var(--av-paper, #f2ede1));
+}
+
+/* 多人卡：每位参与者一行，胜者行首压一道墨条 */
+.gr-card.coc-card .coc-entries { list-style:none; margin:0; padding:0; min-width:0; }
+.gr-card.coc-card .coc-empty {
+  padding:10px 12px;
+  color:var(--av-text-dim, #57503f);
+  font-family:var(--av-font, Georgia, "Noto Serif SC", "Source Han Serif SC", "Songti SC", "SimSun", "Microsoft YaHei", serif);
+  font-size:var(--av-fs-xs, 12px);
+  font-weight:700;
+  letter-spacing:.08em;
+}
+.gr-card.coc-card .coc-entry-group { display:flex; flex-direction:column; }
+.gr-card.coc-card .coc-entry-group .coc-body { padding:10px 12px; }
+.gr-card.coc-card .coc-entry-group.is-winner { box-shadow:inset 3px 0 0 var(--av-text, #16130f); }
+.gr-card.coc-card .coc-entry-id {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:6px;
+  min-width:0;
+}
+/* 空位行：对抗卡只有一方时占住第二行，虚线 = 还没人 */
+.gr-card.coc-card .coc-seat .coc-body { padding:10px 12px; }
+.gr-card.coc-card .coc-seat-id { gap:6px; }
+.gr-card.coc-card .coc-seat-avatar { border-style:dashed; border-color:var(--av-divider, color-mix(in srgb, var(--av-ink, #16130f) 25%, transparent)); background:transparent; }
+.gr-card.coc-card .coc-seat-name {
+  flex:0 0 64px;
+  width:64px;
+  height:10px;
+  border:1px dashed var(--av-divider, color-mix(in srgb, var(--av-ink, #16130f) 25%, transparent));
+}
+.gr-card.coc-card .coc-seat-ladder {
+  height:43px;
+  border:1px dashed var(--av-divider, color-mix(in srgb, var(--av-ink, #16130f) 25%, transparent));
+}
+.gr-card.coc-card .coc-seat-void { flex:none; min-width:66px; }
+.gr-card.coc-card .coc-entry-id .coc-actor { color:var(--av-text-dim, #57503f); font-size:var(--av-fs-xs, 12px); font-weight:400; }
+.gr-card.coc-card .coc-entry-id .coc-label { font-size:var(--av-fs-lg, 15px); line-height:1.2; }
+.gr-card.coc-card .coc-entry-id .coc-target { font-size:var(--av-fs-xs, 12px); }
+.gr-card.coc-card .coc-entry-id .coc-remove {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  flex:none;
+  min-width:22px;
+  min-height:22px;
+  margin:0;
+  padding:0 4px;
+  border:1px solid var(--av-divider, color-mix(in srgb, var(--av-ink, #16130f) 25%, transparent));
+  border-radius:0;
+  background:var(--av-bg-raised, #faf7ee);
+  color:var(--av-text-dim, #57503f);
+  font-family:var(--av-font-num, "Roboto Mono", "Noto Sans Mono CJK SC", ui-monospace, monospace);
+  font-size:var(--av-fs-md, 14px);
+  font-weight:700;
+  line-height:1;
+  text-decoration:none;
+  cursor:pointer;
+  box-shadow:none;
+}
+.gr-card.coc-card .coc-entry-id .coc-remove i { display:none; }
+.gr-card.coc-card .coc-entry-id .coc-remove::before { content:"×"; }
+.gr-card.coc-card .coc-entry-id .coc-remove:hover {
+  border-color:var(--av-invert-bg, var(--av-ink, #16130f));
+  background:var(--av-invert-bg, var(--av-ink, #16130f));
+  color:var(--av-invert-fg, var(--av-paper, #f2ede1));
+}
+
+/* 裁决条 */
+.gr-card.coc-card .coc-verdict {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:center;
+  gap:6px;
+  padding:7px 12px;
+  border-top:1px solid var(--av-border, #16130f);
+  background:var(--av-bg-deep, #eae3d0);
+  color:var(--av-text, #16130f);
+  font-family:var(--av-font-display, Georgia, "Noto Serif SC", "Source Han Serif SC", "Songti SC", "SimSun", "Microsoft YaHei", serif);
+  font-size:var(--av-fs-lg, 15px);
+  font-weight:700;
+  letter-spacing:.04em;
+  text-align:center;
+}
+.gr-card.coc-card .coc-verdict-name { min-width:0; overflow-wrap:anywhere; }
+.gr-card.coc-card .coc-verdict-word { font-weight:700; }
+.gr-card.coc-card .coc-verdict-roll { font-family:var(--av-font-num, "Roboto Mono", "Noto Sans Mono CJK SC", ui-monospace, monospace); font-size:var(--av-fs-xl, 16px); font-weight:700; }
+.gr-card.coc-card .coc-verdict.is-win {
+  border-top-color:var(--av-invert-bg, var(--av-ink, #16130f));
+  background:var(--av-invert-bg, var(--av-ink, #16130f));
+  color:var(--av-invert-fg, var(--av-paper, #f2ede1));
+}
+.gr-card.coc-card .coc-verdict.is-success { color:var(--av-success, #3f5a3a); }
+.gr-card.coc-card .coc-verdict.is-fail { color:var(--av-danger, #7a2e22); }
+.gr-card.coc-card .coc-verdict.is-warn { color:var(--av-warn, #6b4f24); }
+.gr-card.coc-card .coc-verdict.is-draw { color:var(--av-text, #16130f); }
+.gr-card.coc-card .coc-verdict.is-lose { color:var(--av-text-dim, #57503f); }
+
+/* 卡片动作：结算为主操作（墨底），关闭为次 */
+.gr-card.coc-card .coc-actions {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:flex-end;
+  gap:8px;
+  padding:8px 12px;
+  border-top:1px solid var(--av-divider, color-mix(in srgb, var(--av-ink, #16130f) 25%, transparent));
+  background:var(--av-bg-raised, #faf7ee);
+}
+.gr-card.coc-card .coc-actions .cardbutton, .gr-card.coc-card .coc-actions button.cardbutton {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  min-height:30px;
+  margin:0;
+  padding:4px 12px;
+  border:1px solid var(--av-border, #16130f);
+  border-radius:0;
+  background:var(--av-bg-raised, #faf7ee);
+  color:var(--av-text, #16130f);
+  font-family:var(--av-font, Georgia, "Noto Serif SC", "Source Han Serif SC", "Songti SC", "SimSun", "Microsoft YaHei", serif);
+  font-size:var(--av-fs-xs, 12px);
+  font-weight:700;
+  line-height:1.2;
+  text-decoration:none;
+  cursor:pointer;
+  box-shadow:none;
+  text-shadow:none;
+}
+.gr-card.coc-card .coc-actions .cardbutton[data-preset="resolve-gr-card"], .gr-card.coc-card .coc-actions button.cardbutton[data-preset="resolve-gr-card"] {
+  border-color:var(--av-invert-bg, var(--av-ink, #16130f));
+  background:var(--av-invert-bg, var(--av-ink, #16130f));
+  color:var(--av-invert-fg, var(--av-paper, #f2ede1));
+}
+.gr-card.coc-card .coc-actions .cardbutton.coc-not-ready, .gr-card.coc-card .coc-actions button.cardbutton.coc-not-ready {
+  border-style:dashed;
+  border-color:var(--av-divider, color-mix(in srgb, var(--av-ink, #16130f) 25%, transparent));
+  background:transparent;
+  color:var(--av-text-dim, #57503f);
+}
+.gr-card.coc-card .coc-actions .cardbutton:hover, .gr-card.coc-card .coc-actions button.cardbutton:hover {
+  border-color:var(--av-invert-bg, var(--av-ink, #16130f));
+  background:var(--av-invert-bg, var(--av-ink, #16130f));
+  color:var(--av-invert-fg, var(--av-paper, #f2ede1));
+}
+.gr-card.coc-card .coc-actions .cardbutton[data-preset="resolve-gr-card"]:hover, .gr-card.coc-card .coc-actions button.cardbutton[data-preset="resolve-gr-card"]:hover {
+  border-color:var(--av-border, #16130f);
+  background:var(--av-bg-raised, #faf7ee);
+  color:var(--av-text, #16130f);
+}
+
+/* 宣言卡伤害块：只留一道分隔线，骰面直接排开 */
+.gr-card.coc-card .coc-damage-block {
+  display:flex;
+  flex-direction:column;
+  gap:6px;
+  min-width:0;
+  padding-top:8px;
+  border-top:1px solid var(--av-divider, color-mix(in srgb, var(--av-ink, #16130f) 25%, transparent));
+}
+.gr-card.coc-card .coc-damage-main {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:baseline;
+  gap:6px;
+  min-width:0;
+}
+.gr-card.coc-card .coc-damage-label {
+  color:var(--av-text-dim, #57503f);
+  font-family:var(--av-font, Georgia, "Noto Serif SC", "Source Han Serif SC", "Songti SC", "SimSun", "Microsoft YaHei", serif);
+  font-size:var(--av-fs-2xs, 11px);
+  font-weight:700;
+  letter-spacing:.08em;
+}
+.gr-card.coc-card .coc-damage-main .coc-damage-total {
+  color:var(--av-text, #16130f);
+  font-family:var(--av-font-num, "Roboto Mono", "Noto Sans Mono CJK SC", ui-monospace, monospace);
+  font-size:var(--av-fs-2xl, 22px);
+  font-weight:700;
+  line-height:1;
+}
+.gr-card.coc-card .coc-damage-main .coc-damage-formula {
+  color:var(--av-text-dim, #57503f);
+  font-family:var(--av-font-num, "Roboto Mono", "Noto Sans Mono CJK SC", ui-monospace, monospace);
+  font-size:var(--av-fs-xs, 12px);
+  font-weight:700;
+}
+.gr-card.coc-card .coc-damage-faces {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:3px;
+  min-width:0;
+}
+/* 观看者隐藏（hidden 属性）必须压过本块里按钮的 display:inline-flex（同为 起首，
+   按钮规则多一个 class，特异性更高），故此处用 !important。 */
+.gr-card.coc-card [hidden] { display:none !important; }
+.gr-card.coc-card .coc-sr-only {
+  position:absolute;
+  width:1px;
+  height:1px;
+  margin:-1px;
+  padding:0;
+  border:0;
+  overflow:hidden;
+  clip:rect(0, 0, 0, 0);
+  white-space:nowrap;
+}
+
+/* Owner integration: the pre-port .brp-seal-card / .brp .actor-roll rules still
+   match the shared legacy hooks; neutralise their layout on the new entries. */
+.gr-card.coc-card .coc-entry { padding: 0; border: 0; }
+.gr-card.coc-card .coc-entry > .actor-roll {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  flex-wrap: nowrap;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  list-style: none;
+}
+.gr-card.coc-card ol.gr-list > li.coc-entry { background: transparent; list-style: none; }
+.gr-card.coc-card .coc-entry > .dice-tooltip { display: none; }
+.gr-card.coc-card .coc-entry.expanded > .dice-tooltip { display: flex; }

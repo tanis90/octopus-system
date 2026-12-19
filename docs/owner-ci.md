@@ -160,6 +160,8 @@ node tools/owner-ci/artifact.mjs verify \
    node tools/tests/base-pack-determinism.mjs
    node tools/tests/coc-sanity-regressions.mjs
    node tools/tests/coc-rules-regressions.mjs
+   node tools/tests/coc-chat-cards.mjs
+   node tools/tests/coc-check-gesture.mjs
    node "$GITHUB_WORKSPACE/owner-meta/tools/tests/owner-ci-verify-negative.mjs"
    ```
 4. 全绿后 collect + verify runtime manifest/receipt（工具从 owner-meta 调用，
