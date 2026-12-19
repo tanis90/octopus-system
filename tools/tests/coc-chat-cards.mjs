@@ -954,6 +954,11 @@ const templateText = Object.fromEntries(TEMPLATES.map((name) => [name, read(`tem
   check("css.darkSkinLift", css.includes(':root[data-mt-skin="dark"] .gr-card.coc-card .coc-stamp.is-success')
     && css.includes(':root[data-mt-skin="dark"] .gr-card.coc-card .coc-stamp.is-fumble'));
   check("css.hiddenScoped", /\.gr-card\.coc-card \[hidden\] \{ display:none !important; \}/.test(css));
+  // 卡片根是 width:100% + 2px 边框：必须自己 box-sizing:border-box，否则撑出 4px，
+  // .chat-log overflow-x:auto 会画出水平滚动条（dev 实测 scrollWidth 362 / clientWidth 358）。
+  check("css.cardRootBorderBox",
+    /\.gr-card\.coc-card, \.gr-card\.coc-card \* \{ box-sizing:border-box; \}/.test(css)
+    && /\.coc-request-card, \.coc-request-card \* \{ box-sizing:border-box; \}/.test(css));
   const shellRules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
     .map(([, selectorList, body]) => ({
       selectors: selectorList.split(",").map((s) => s.trim()).filter(Boolean),

@@ -100,7 +100,8 @@
   line-height:1.35;
   overflow:hidden;
 }
-.gr-card.coc-card * { box-sizing:border-box; }
+.gr-card.coc-card, .gr-card.coc-card * { box-sizing:border-box; }
+.coc-request-card, .coc-request-card * { box-sizing:border-box; }
 
 /* 抬头：谁在掷、掷的是哪一类 */
 .gr-card.coc-card .coc-head {
