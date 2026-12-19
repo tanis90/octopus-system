@@ -1907,6 +1907,14 @@ export class BRPCheck {
     }
   }
 
+  // Thin sheet-facing entry: normalise a DOM click/contextmenu event's
+  // modifiers and hand the same payload to the single gesture machine.
+  static async checkFromSheetAction(base, event, { actor = null, isGM, dialogApi = null } = {}) {
+    const modifiers = normalizeModifiers(event ?? {})
+    if (event?.type === 'contextmenu') modifiers.button = 2
+    return await BRPCheck.checkFromGesture(base, { modifiers, isGM, dialogApi, actor })
+  }
+
   static async _prepareCheckGesture(base, { modifiers = {}, isGM = false, dialogApi = null, actor = null } = {}) {
     const src = isPlainObject(base) ? base : {}
     const mods = normalizeModifiers(modifiers)

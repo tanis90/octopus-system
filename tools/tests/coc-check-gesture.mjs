@@ -1194,6 +1194,122 @@ const fakeRoot = ({ gmVisible = [], ownerOnly = [] } = {}) => ({
 }
 
 // ===========================================================================
+// J. Sheet-facing entry (checkFromSheetAction): DOM event -> gesture machine
+// ===========================================================================
+{
+  // Modifier normalisation from DOM events, via a spy on checkFromGesture.
+  const prev = BRPCheck.checkFromGesture;
+  const calls = [];
+  BRPCheck.checkFromGesture = async (base, options) => {
+    calls.push({ base, options });
+    return "spy-result";
+  };
+  try {
+    const actor = makeActor();
+    const click = { type: "click", button: 0, shiftKey: false, altKey: false, ctrlKey: false, metaKey: false };
+    const out1 = await BRPCheck.checkFromSheetAction({ skillId: "s1" }, click, { actor });
+    check("J1 普通 click 归一为 button 0 且原样返回", out1 === "spy-result"
+      && calls[0].options.modifiers.button === 0
+      && calls[0].options.modifiers.shiftKey === false
+      && calls[0].options.actor === actor
+      && calls[0].base.skillId === "s1");
+
+    const menu = { type: "contextmenu", button: 0, shiftKey: true, altKey: true, ctrlKey: true, metaKey: true };
+    await BRPCheck.checkFromSheetAction({ skillId: "s1" }, menu, { actor, isGM: true, dialogApi: "api" });
+    check("J2 contextmenu 强制 button 2，shift/alt/ctrl/meta 透传",
+      calls[1].options.modifiers.button === 2
+      && calls[1].options.modifiers.shiftKey === true
+      && calls[1].options.modifiers.altKey === true
+      && calls[1].options.modifiers.ctrlKey === true
+      && calls[1].options.modifiers.metaKey === true
+      && calls[1].options.isGM === true && calls[1].options.dialogApi === "api");
+
+    const shiftClick = { type: "click", button: 0, shiftKey: true, altKey: false, ctrlKey: false, metaKey: false };
+    await BRPCheck.checkFromSheetAction({ skillId: "s1" }, shiftClick, {});
+    check("J3 Shift 键状态透传", calls[2].options.modifiers.shiftKey === true
+      && calls[2].options.modifiers.button === 0);
+  } finally {
+    BRPCheck.checkFromGesture = prev;
+  }
+}
+{
+  const click = { type: "click", button: 0, shiftKey: false, altKey: false, ctrlKey: false, metaKey: false };
+  const base = {
+    actorId: "a1", actorName: "调查员", rollType: "SK", cardType: "NO",
+    skillId: "s1", label: "侦查", targetScore: 65,
+  };
+  const world = makeWorld();
+  const stub = dialogStub();
+  const out = await BRPCheck.checkFromSheetAction(base, click, { actor: makeActor(), dialogApi: stub.api });
+  check("J4 左键弹完整对话框且 showDifficulty 为 true", stub.calls.length === 1
+    && out?.kind === "roll" && stub.calls[0].content.includes('name="difficulty"')
+    && stub.calls[0].content.includes('value="regular" selected'));
+  const trig = world.triggerCalls[0] ?? {};
+  check("J5 base 字段原样进入 _trigger 参数，shiftKey 由手势机补上",
+    trig.actorId === "a1" && trig.actorName === "调查员" && trig.skillId === "s1"
+    && trig.targetScore === 65 && trig.label === "侦查" && trig.shiftKey === true
+    && !Object.prototype.hasOwnProperty.call(base, "shiftKey"));
+}
+{
+  const shiftClick = { type: "click", button: 0, shiftKey: true, altKey: false, ctrlKey: false, metaKey: false };
+  const world = makeWorld();
+  const stub = dialogStub();
+  const out = await BRPCheck.checkFromSheetAction(baseSkill, shiftClick, { dialogApi: stub.api });
+  check("J6 Shift+左键快掷不过对话框", stub.calls.length === 0
+    && out?.kind === "roll" && out.params.cardType === "NO"
+    && world.triggerCalls.length === 1 && world.triggerCalls[0].shiftKey === true);
+}
+{
+  const menu = { type: "contextmenu", button: 2, shiftKey: false, altKey: false, ctrlKey: false, metaKey: false };
+  const world = makeWorld();
+  const stub = dialogStub();
+  const out = await BRPCheck.checkFromSheetAction(baseSkill, menu, { dialogApi: stub.api });
+  check("J7 contextmenu 右键产出 OP 卡", out?.kind === "roll"
+    && out.params.cardType === "OP" && world.triggerCalls[0]?.cardType === "OP"
+    && stub.calls.length === 1);
+}
+{
+  const altMenu = { type: "contextmenu", button: 2, shiftKey: false, altKey: true, ctrlKey: false, metaKey: false };
+  const world = makeWorld();
+  const stub = dialogStub();
+  const out = await BRPCheck.checkFromSheetAction(baseSkill, altMenu, { dialogApi: stub.api });
+  check("J8 Alt+右键产出 GR 联合卡", out?.kind === "roll"
+    && out.params.cardType === "GR" && world.triggerCalls[0]?.cardType === "GR");
+}
+{
+  const ctrlClick = { type: "click", button: 0, shiftKey: false, altKey: false, ctrlKey: true, metaKey: false };
+  const world = makeWorld({ isGM: true });
+  const stub = dialogStub();
+  const out = await BRPCheck.checkFromSheetAction(baseSkill, ctrlClick, { isGM: true, dialogApi: stub.api });
+  check("J9 GM+Ctrl+左键产出请求卡", out?.kind === "request"
+    && out.record?.actorId === "a1" && out.record?.skillId === "s1"
+    && world.created.length === 1 && world.triggerCalls.length === 0
+    && world.created[0]?.flags?.brp?.coc?.request?.skillId === "s1");
+
+  const playerWorld = makeWorld({ isGM: false });
+  const playerStub = dialogStub();
+  const playerOut = await BRPCheck.checkFromSheetAction(baseSkill, { ...ctrlClick, metaKey: true, ctrlKey: false }, { isGM: false, dialogApi: playerStub.api });
+  check("J10 非 GM Ctrl/Meta+左键仍是普通对话框检定", playerStub.calls.length === 1
+    && playerOut?.kind === "roll" && playerOut.params.cardType === "NO"
+    && playerWorld.created.length === 0 && playerWorld.triggerCalls.length === 1);
+}
+{
+  // Sheet wiring: all check handlers route through the sheet entry and the
+  // sheet roots register the contextmenu listener (no direct _trigger left).
+  const character = readFileSync(new URL("../../module/actor/sheets/coc/character.mjs", import.meta.url), "utf8");
+  const npc = readFileSync(new URL("../../module/actor/sheets/coc/npc.mjs", import.meta.url), "utf8");
+  const init = readFileSync(new URL("../../module/hooks/init.mjs", import.meta.url), "utf8");
+  const count = (text, needle) => text.split(needle).length - 1;
+  check("J11 角色卡/NPC 检定 action 全部接入 checkFromSheetAction，伤害直滚保留",
+    !character.includes("BRPCheck._trigger(") && !npc.includes("BRPCheck._trigger(")
+    && count(character, "BRPCheck.checkFromSheetAction(") === 6
+    && count(npc, "BRPCheck.checkFromSheetAction(") === 6
+    && character.includes("addEventListener('contextmenu'")
+    && npc.includes("addEventListener('contextmenu'")
+    && init.includes("checkFromSheetAction:"));
+}
+
+// ===========================================================================
 const result = {
   checks: Object.keys(checks).length,
   failed: errors.length,

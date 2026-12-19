@@ -49,6 +49,7 @@ export default function Init() {
       naturalHeal: (options) => BRPCheck.cocNaturalHeal(options),
       dyingRound: (options) => BRPCheck.cocDyingRound(options),
       checkFromGesture: (base, options) => BRPCheck.checkFromGesture(base, options),
+      checkFromSheetAction: (base, event, options) => BRPCheck.checkFromSheetAction(base, event, options),
       check: (base, options) => BRPCheck.checkFromGesture(base, options),
       createRequestCard: (record, options) => BRPCheck.createRequestCard(record, options),
       rollRequest: (messageId, options) => BRPCheck.rollRequest(messageId, options),

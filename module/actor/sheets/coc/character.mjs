@@ -113,6 +113,15 @@ function headerData(actor) {
 }
 
 export class CocCharacterSheet extends BRPCharacterSheet {
+  static CHECK_ACTION_HANDLERS = {
+    cocReaction: CocCharacterSheet._onCocReaction,
+    cocSkillRoll: CocCharacterSheet._onCocSkillRoll,
+    cocStatRoll: CocCharacterSheet._onCocStatRoll,
+    cocWeaponSkill: CocCharacterSheet._onCocWeaponSkill,
+    cocSanityRoll: CocCharacterSheet._onCocSanityRoll,
+    cocLuckRoll: CocCharacterSheet._onCocLuckRoll,
+  }
+
   static DEFAULT_OPTIONS = foundry.utils.mergeObject(BASE_OPTIONS, {
     classes: ['coc-card'],
     position: { width: 1040, height: 780 },
@@ -283,10 +292,10 @@ export class CocCharacterSheet extends BRPCharacterSheet {
   static async _onCocLuckRoll(event) {
     event.preventDefault()
     const value = Number(this.actor.system.attribs?.lck?.value ?? 0)
-    await BRPCheck._trigger({
+    await BRPCheck.checkFromSheetAction({
       rollType: 'LK', cardType: 'NO', label: '幸运', rawScore: value, targetScore: value,
-      shiftKey: true, actor: this.document, token: this.document.token,
-    })
+      actorId: this.document.id, actorName: this.document.name,
+    }, event, { actor: this.document })
   }
 
   static async _onCocToggleGrowth(event, target) {
@@ -355,18 +364,18 @@ export class CocCharacterSheet extends BRPCharacterSheet {
     event.preventDefault()
     const skill = this.actor.items.get(target.closest('.item')?.dataset.itemId)
     if (!skill) return
-    await BRPCheck._trigger({
+    await BRPCheck.checkFromSheetAction({
       rollType: 'SK', cardType: 'NO', skillId: skill.id,
-      shiftKey: true, actor: this.document, token: this.document.token,
-    })
+      actorId: this.document.id, actorName: this.document.name,
+    }, event, { actor: this.document })
   }
 
   static async _onCocStatRoll(event, target) {
     event.preventDefault()
-    await BRPCheck._trigger({
+    await BRPCheck.checkFromSheetAction({
       rollType: 'CH', cardType: 'NO', characteristic: target.dataset.characteristic,
-      shiftKey: true, actor: this.document, token: this.document.token,
-    })
+      actorId: this.document.id, actorName: this.document.name,
+    }, event, { actor: this.document })
   }
 
   static async _onCocDamage(event, target) {
@@ -393,10 +402,10 @@ export class CocCharacterSheet extends BRPCharacterSheet {
     const weapon = this.actor.items.get(target.closest('.item')?.dataset.itemId)
     const skill = resolveCocWeaponSkill(weapon, this.actor)
     if (!skill) return
-    await BRPCheck._trigger({
+    await BRPCheck.checkFromSheetAction({
       rollType: 'SK', cardType: 'NO', skillId: skill.id,
-      shiftKey: true, actor: this.document, token: this.document.token,
-    })
+      actorId: this.document.id, actorName: this.document.name,
+    }, event, { actor: this.document })
   }
 
   static async _onCocSanityRoll(event) {
@@ -405,11 +414,11 @@ export class CocCharacterSheet extends BRPCharacterSheet {
     const pair = preset === 'custom' ? [] : preset.split('/')
     const success = pair[0] ?? this.element.querySelector('[name="cocSanLossSuccess"]')?.value ?? '1'
     const fail = pair[1] ?? this.element.querySelector('[name="cocSanLossFail"]')?.value ?? '1D6'
-    await BRPCheck._trigger({
-      rollType: 'SN', cardType: 'NO', shiftKey: true,
+    await BRPCheck.checkFromSheetAction({
+      rollType: 'SN', cardType: 'NO',
       sanLossSuccess: success, sanLossFail: fail,
-      actor: this.document, token: this.document.token,
-    })
+      actorId: this.document.id, actorName: this.document.name,
+    }, event, { actor: this.document })
   }
 
   static _onCocSkillToggle(event, target) {
@@ -438,9 +447,25 @@ export class CocCharacterSheet extends BRPCharacterSheet {
     return super._onChangeForm(formConfig, event)
   }
 
+  _cocCheckContextRoot = null
+
+  _cocHandleCheckContextMenu = (event) => {
+    const target = event.target?.closest?.('[data-action]')
+    const action = target?.dataset?.action
+    const handler = action ? this.constructor.CHECK_ACTION_HANDLERS?.[action] : null
+    if (typeof handler !== 'function') return
+    event.preventDefault()
+    handler.call(this, event, target)
+  }
+
   _onRender(context, options) {
     super._onRender(context, options)
     const root = this.element
+    if (this._cocCheckContextRoot !== root) {
+      this._cocCheckContextRoot?.removeEventListener('contextmenu', this._cocHandleCheckContextMenu)
+      this._cocCheckContextRoot = root
+      root.addEventListener('contextmenu', this._cocHandleCheckContextMenu)
+    }
     const filterSkills = () => {
       const query = root.querySelector('[data-coc-skill-search]')?.value.trim().toLowerCase() ?? ''
       const showUncommon = root.querySelector('[data-coc-uncommon]')?.checked ?? true
@@ -538,10 +563,10 @@ export class CocCharacterSheet extends BRPCharacterSheet {
     if (!weapon || weapon.type !== 'weapon' || weapon.system?.properties?.rngd === true) return
     const skill = resolveCocWeaponSkill(weapon, this.actor)
     if (!skill) return
-    await BRPCheck._trigger({
+    await BRPCheck.checkFromSheetAction({
       rollType: 'SK', cardType: 'NO', skillId: skill.id,
-      shiftKey: true, actor: this.document, token: this.document.token,
-    })
+      actorId: this.document.id, actorName: this.document.name,
+    }, event, { actor: this.document })
   }
 
   static async _onCocKeeper(event, target) {
