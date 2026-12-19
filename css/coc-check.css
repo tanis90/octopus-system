@@ -1,0 +1,117 @@
+/* ==========================================================================
+   CoC 检定手势对话框（module/apps/check.mjs renderGestureDialogHTML）
+   规则：与聊天卡同一纸墨体系 —— 2px 墨线框、衬线标签、等宽数字、方角；
+        选择器收在 .coc-check-dialog 内，避免命中 Foundry 对话框与角色卡既有样式。
+   颜色 / 字号消费 --av-* token，并带 ui-tokens.css :root 的纸墨回退值。
+   ========================================================================== */
+.coc-check-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 4px 2px;
+  background: var(--av-bg-raised, #faf7ee);
+  color: var(--av-text, #16130f);
+  font-family: var(--av-font, Georgia, "Noto Serif SC", "Source Han Serif SC", "Songti SC", "SimSun", "Microsoft YaHei", serif);
+  font-size: var(--av-fs-sm, 13px);
+  line-height: 1.4;
+}
+
+.coc-check-window {
+  border: var(--av-line, 2px) solid var(--av-border, #16130f);
+  border-radius: var(--av-radius, 0);
+  background: var(--av-bg-raised, #faf7ee);
+  color: var(--av-text, #16130f);
+}
+
+.coc-check-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--av-border, #16130f);
+}
+
+.coc-check-actor {
+  color: var(--av-text-dim, #57503f);
+  font-size: var(--av-fs-xs, 12px);
+}
+
+.coc-check-label {
+  color: var(--av-text, #16130f);
+  font-family: var(--av-font-display, Georgia, "Noto Serif SC", "Source Han Serif SC", "Songti SC", "SimSun", "Microsoft YaHei", serif);
+  font-size: var(--av-fs-md, 14px);
+  font-weight: 700;
+}
+
+.coc-check-target {
+  margin-left: auto;
+  color: var(--av-text-dim, #57503f);
+  font-family: var(--av-font-num, "Roboto Mono", "Noto Sans Mono CJK SC", ui-monospace, monospace);
+  font-size: var(--av-fs-xs, 12px);
+  font-weight: 700;
+}
+
+.coc-check-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.coc-check-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--av-text, #16130f);
+  font-size: var(--av-fs-xs, 12px);
+}
+
+.coc-check-field > span {
+  color: var(--av-text-dim, #57503f);
+  font-size: var(--av-fs-xs, 12px);
+  letter-spacing: 0.02em;
+}
+
+.coc-check-field select,
+.coc-check-field input[type="text"] {
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 4px 8px;
+  border: var(--av-line, 2px) solid var(--av-border, #16130f);
+  border-radius: var(--av-radius, 0);
+  background: var(--av-bg-raised, #faf7ee);
+  color: var(--av-text, #16130f);
+  font-family: var(--av-font, Georgia, "Noto Serif SC", "Source Han Serif SC", "Songti SC", "SimSun", "Microsoft YaHei", serif);
+  font-size: var(--av-fs-sm, 13px);
+  line-height: 1.4;
+  box-shadow: none;
+}
+
+.coc-check-field select {
+  font-family: var(--av-font-num, "Roboto Mono", "Noto Sans Mono CJK SC", ui-monospace, monospace);
+}
+
+.coc-check-field select:focus-visible,
+.coc-check-field input[type="text"]:focus-visible {
+  outline: var(--av-line, 2px) solid var(--av-accent, #16130f);
+  outline-offset: -2px;
+}
+
+.coc-check-pair {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.coc-check-pair input[type="text"] {
+  flex: 1 1 0;
+  min-width: 0;
+  font-family: var(--av-font-num, "Roboto Mono", "Noto Sans Mono CJK SC", ui-monospace, monospace);
+  text-align: center;
+}
+
+.coc-check-pair > span {
+  color: var(--av-text-dim, #57503f);
+  font-family: var(--av-font-num, "Roboto Mono", "Noto Sans Mono CJK SC", ui-monospace, monospace);
+}

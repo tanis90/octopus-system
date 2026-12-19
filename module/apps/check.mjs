@@ -21,6 +21,459 @@ import {
   skillTickUpdate,
   skillTotal,
 } from '../rules/coc-skill-fields.mjs';
+import { buildChatCardView } from './coc-chat-view.mjs';
+
+const GESTURE_SAN_PRESETS = Object.freeze(["0/0", "1/1D3", "1/1D6", "1/1D10", "1D6/1D20"]);
+const GESTURE_BAND_KEYS = Object.freeze({
+  regular: "BRP.coc.chat.band.regular",
+  hard: "BRP.coc.chat.band.hard",
+  extreme: "BRP.coc.chat.band.extreme",
+});
+const GESTURE_BAND_FALLBACKS = Object.freeze({ regular: "常规", hard: "困难", extreme: "极难" });
+const GESTURE_BAND_MAP = Object.freeze({
+  regular: "regular",
+  average: "regular",
+  hard: "hard",
+  difficult: "hard",
+  extreme: "extreme",
+});
+const REQUEST_CARD_TEMPLATE = "systems/brp/templates/chat/roll-request.html";
+const CHAT_VIEW_TEMPLATES = new Set([
+  "roll-result.html",
+  "roll-opposed.html",
+  "roll-combined.html",
+  "roll-combat.html",
+  "roll-cooperative.html",
+  "roll-damage.html",
+  "roll-armour.html",
+  "roll-declare.html",
+  "quick-combat.html",
+  "roll-request.html",
+]);
+
+const gestureWarn = (...args) => {
+  try {
+    if (typeof globalThis.mtLog?.warn === "function") {
+      globalThis.mtLog.warn("coc", ...args);
+      return;
+    }
+  } catch { /* 日志面不影响主流程 */ }
+  try { console.warn(...args); } catch { /* 控制台缺席也不影响主流程 */ }
+};
+
+function gestureText(key, fallbackZh) {
+  try {
+    const localized = globalThis.game?.i18n?.localize?.(key);
+    if (typeof localized === "string" && localized.trim() !== "" && localized !== key) return localized;
+  } catch { /* 没有 game（Node 测试）时用中文兜底 */ }
+  return fallbackZh;
+}
+
+function gestureBandLabel(band) {
+  return gestureText(GESTURE_BAND_KEYS[band], GESTURE_BAND_FALLBACKS[band] ?? band);
+}
+
+function gestureSanPresets() {
+  try {
+    const presets = BRPCheck.sanLossPresets?.();
+    if (isPlainObject(presets)) {
+      const keys = Object.keys(presets).filter((key) => key !== "custom" && String(key).trim() !== "");
+      if (keys.length) return keys;
+    }
+  } catch { /* game.i18n 未就绪时回落到常量名册 */ }
+  return GESTURE_SAN_PRESETS;
+}
+
+const isPlainObject = (value) => !!value && typeof value === "object" && !Array.isArray(value);
+
+const cleanFormula = (value) => {
+  if (value === null || value === undefined) return "";
+  return String(value).trim();
+};
+
+function toInt(value, fallback = 0) {
+  if (value === null || value === undefined || value === "") return fallback;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? Math.trunc(parsed) : fallback;
+}
+
+function clampInt(value, min, max, fallback = 0) {
+  const n = toInt(value, fallback);
+  return Math.min(max, Math.max(min, n));
+}
+
+function normalizeRequiredBand(value, fallback = "regular") {
+  const key = String(value ?? "").trim().toLowerCase();
+  if (Object.prototype.hasOwnProperty.call(GESTURE_BAND_MAP, key)) return GESTURE_BAND_MAP[key];
+  const fb = String(fallback ?? "").trim().toLowerCase();
+  return GESTURE_BAND_MAP[fb] ?? "regular";
+}
+
+function normalizeFallbackPair(fallback) {
+  if (typeof fallback === "string" && fallback.includes("/")) {
+    const [success, fail] = fallback.split("/");
+    return {
+      success: cleanFormula(success) || "1",
+      fail: cleanFormula(fail) || "1D6",
+    };
+  }
+  if (isPlainObject(fallback)) {
+    return {
+      success: cleanFormula(fallback.sanLossSuccess ?? fallback.success ?? fallback[0]) || "1",
+      fail: cleanFormula(fallback.sanLossFail ?? fallback.fail ?? fallback[1]) || "1D6",
+    };
+  }
+  return { success: "1", fail: "1D6" };
+}
+
+function inferSanPreset(pair, explicit) {
+  const presets = gestureSanPresets();
+  if (typeof explicit === "string") {
+    const preset = explicit.trim();
+    if (preset === "custom" || presets.includes(preset)) return preset;
+  }
+  const pairText = `${pair.sanLossSuccess}/${pair.sanLossFail}`;
+  return presets.includes(pairText) ? pairText : "custom";
+}
+
+function escapeHtml(value) {
+  const text = value === null || value === undefined ? "" : String(value);
+  return text.replace(/[&<>"']/g, (ch) => (
+    ch === "&" ? "&amp;"
+      : ch === "<" ? "&lt;"
+        : ch === ">" ? "&gt;"
+          : ch === '"' ? "&quot;"
+            : "&#39;"
+  ));
+}
+
+function normalizeModifiers(input) {
+  const src = input && typeof input === "object" ? input : {};
+  const type = typeof src.type === "string" ? src.type.toLowerCase() : "";
+  let button = null;
+  if (src.button !== undefined && src.button !== null && src.button !== "" && Number.isFinite(Number(src.button))) {
+    button = Math.trunc(Number(src.button));
+  }
+  if (button === null) button = type === "contextmenu" ? 2 : 0;
+  return {
+    shiftKey: !!src.shiftKey,
+    altKey: !!src.altKey,
+    ctrlKey: !!src.ctrlKey,
+    metaKey: !!src.metaKey,
+    button,
+  };
+}
+
+function parseSanLossPair({ preset, success, fail, fallback } = {}) {
+  const fb = normalizeFallbackPair(fallback);
+  const presetText = cleanFormula(preset);
+  if (presetText && presetText !== "custom" && presetText.includes("/")) {
+    const [ok, bad] = presetText.split("/");
+    return {
+      sanLossSuccess: cleanFormula(ok) || fb.success,
+      sanLossFail: cleanFormula(bad) || fb.fail,
+    };
+  }
+  if (presetText && presetText !== "custom") {
+    return { sanLossSuccess: fb.success, sanLossFail: fb.fail };
+  }
+  return {
+    sanLossSuccess: cleanFormula(success) || fb.success,
+    sanLossFail: cleanFormula(fail) || fb.fail,
+  };
+}
+
+function resolveBasePair(base) {
+  const rec = isPlainObject(base) ? base : {};
+  const preset = cleanFormula(rec.sanLossPreset);
+  if (preset) {
+    return parseSanLossPair({
+      preset,
+      success: rec.sanLossSuccess,
+      fail: rec.sanLossFail,
+      fallback: "1/1D6",
+    });
+  }
+  const hasCustom = rec.sanLossSuccess !== undefined || rec.sanLossFail !== undefined;
+  return parseSanLossPair({
+    preset: hasCustom ? "custom" : "",
+    success: rec.sanLossSuccess,
+    fail: rec.sanLossFail,
+    fallback: "1/1D6",
+  });
+}
+
+function readActorSanPair(actor) {
+  const special = actor?.system?.special?.sanLoss;
+  if (!isPlainObject(special)) return null;
+  const pick = (...values) => {
+    for (const value of values) {
+      const text = cleanFormula(value);
+      if (text && text !== "—" && text !== "-") return text;
+    }
+    return "";
+  };
+  const success = pick(special.checkPassed, special.checkSuccess, special.success);
+  const fail = pick(special.checkFailled, special.checkFailed, special.checkFail, special.fail);
+  if (!success && !fail) return null;
+  return { sanLossSuccess: success || "1", sanLossFail: fail || "1D6" };
+}
+
+// Explicit caller values (e.g. the sheet form) win; then the actor's native
+// keeper-entered loss pair; then the CoC core default 1/1D6.
+function resolveGestureSanPair(base, actor) {
+  const src = isPlainObject(base) ? base : {};
+  const preset = cleanFormula(src.sanLossPreset);
+  const hasCustom = src.sanLossSuccess !== undefined || src.sanLossFail !== undefined;
+  if (preset || hasCustom) return resolveBasePair(src);
+  const actorPair = readActorSanPair(actor);
+  if (actorPair) return actorPair;
+  return { sanLossSuccess: "1", sanLossFail: "1D6" };
+}
+
+function defaultLabel(rollType, characteristic) {
+  if (rollType === "SN") return "理智";
+  if (rollType === "LK") return "幸运";
+  if (rollType === "CH" && characteristic) return String(characteristic).toUpperCase();
+  return "";
+}
+
+function renderGestureDialogHTML(model = {}) {
+  const m = isPlainObject(model) ? model : {};
+  const defaults = isPlainObject(m.defaults) ? m.defaults : {};
+  const lossOnly = m.lossOnly === true;
+  const showSanLoss = lossOnly
+    || m.showSanLoss === true
+    || (m.showSanLoss === undefined && m.rollType === "SN");
+  const showDifficulty = lossOnly
+    ? false
+    : (m.showDifficulty === true || (m.showDifficulty === undefined && m.rollType !== "SN"));
+
+  const requiredBand = normalizeRequiredBand(defaults.requiredBand, "regular");
+  const bonusDice = clampInt(defaults.bonusDice, 0, 2, 0);
+  const penaltyDice = clampInt(defaults.penaltyDice, 0, 2, 0);
+  const pair = parseSanLossPair({
+    preset: defaults.sanLossPreset,
+    success: defaults.sanLossSuccess,
+    fail: defaults.sanLossFail,
+    fallback: "1/1D6",
+  });
+  const preset = inferSanPreset(pair, defaults.sanLossPreset);
+
+  const summaryBits = [];
+  if (m.actorName !== undefined && m.actorName !== null && String(m.actorName) !== "") {
+    summaryBits.push(`<span class="coc-check-actor">${escapeHtml(m.actorName)}</span>`);
+  }
+  if (m.label !== undefined && m.label !== null && String(m.label) !== "") {
+    summaryBits.push(`<span class="coc-check-label">${escapeHtml(m.label)}</span>`);
+  }
+  if (m.targetScore !== undefined && m.targetScore !== null && String(m.targetScore) !== "") {
+    summaryBits.push(`<span class="coc-check-target">${escapeHtml(m.targetScore)}%</span>`);
+  }
+  const summary = `<div class="coc-check-summary">${summaryBits.join("")}</div>`;
+
+  const parts = [summary];
+  const fields = [];
+
+  if (showDifficulty) {
+    const difficultyOptions = ["regular", "hard", "extreme"].map((band) => (
+      `<option value="${band}"${band === requiredBand ? " selected" : ""}>${escapeHtml(gestureBandLabel(band))}</option>`
+    )).join("");
+    const dieOptions = (selected) => [0, 1, 2].map((n) => (
+      `<option value="${n}"${n === selected ? " selected" : ""}>${n}</option>`
+    )).join("");
+    const difficultyLabel = gestureText("BRP.coc.dialog.difficulty", "难度");
+    const bonusLabel = gestureText("BRP.coc.dialog.bonusDice", "奖励骰");
+    const penaltyLabel = gestureText("BRP.coc.dialog.penaltyDice", "惩罚骰");
+    fields.push(`<label class="coc-check-field"><span>${escapeHtml(difficultyLabel)}</span><select name="difficulty" aria-label="${escapeHtml(difficultyLabel)}">${difficultyOptions}</select></label>`);
+    fields.push(`<label class="coc-check-field"><span>${escapeHtml(bonusLabel)}</span><select name="bonusDice" aria-label="${escapeHtml(bonusLabel)}">${dieOptions(bonusDice)}</select></label>`);
+    fields.push(`<label class="coc-check-field"><span>${escapeHtml(penaltyLabel)}</span><select name="penaltyDice" aria-label="${escapeHtml(penaltyLabel)}">${dieOptions(penaltyDice)}</select></label>`);
+  }
+
+  if (showSanLoss) {
+    const presetOptions = gestureSanPresets().map((value) => (
+      `<option value="${escapeHtml(value)}"${value === preset ? " selected" : ""}>${escapeHtml(value)}</option>`
+    )).concat(`<option value="custom"${preset === "custom" ? " selected" : ""}>${escapeHtml(gestureText("BRP.coc.dialog.custom", "自定义"))}</option>`).join("");
+    const presetLabel = gestureText("BRP.coc.dialog.sanLossPreset", "损失预设");
+    const pairLabel = gestureText("BRP.coc.dialog.sanLossPair", "成功 / 失败");
+    const successLabel = gestureText("BRP.coc.dialog.sanLossSuccess", "成功损失");
+    const failLabel = gestureText("BRP.coc.dialog.sanLossFail", "失败损失");
+    fields.push(`<label class="coc-check-field"><span>${escapeHtml(presetLabel)}</span><select name="sanLossPreset" aria-label="${escapeHtml(presetLabel)}">${presetOptions}</select></label>`);
+    fields.push(`<div class="coc-check-field"><span>${escapeHtml(pairLabel)}</span><div class="coc-check-pair"><input type="text" name="sanLossSuccess" value="${escapeHtml(pair.sanLossSuccess)}" aria-label="${escapeHtml(successLabel)}"><span>/</span><input type="text" name="sanLossFail" value="${escapeHtml(pair.sanLossFail)}" aria-label="${escapeHtml(failLabel)}"></div></div>`);
+  }
+
+  if (fields.length) parts.push(`<div class="coc-check-fields">${fields.join("")}</div>`);
+  return `<div class="coc-check-dialog">${parts.join("")}</div>`;
+}
+
+function normalizeGestureDialogResult(raw, model) {
+  const m = isPlainObject(model) ? model : {};
+  const defaults = isPlainObject(m.defaults) ? m.defaults : {};
+  const fallbackPair = parseSanLossPair({
+    preset: defaults.sanLossPreset,
+    success: defaults.sanLossSuccess,
+    fail: defaults.sanLossFail,
+    fallback: "1/1D6",
+  });
+  const fallbackText = `${fallbackPair.sanLossSuccess}/${fallbackPair.sanLossFail}`;
+
+  const requiredBand = normalizeRequiredBand(raw.difficulty ?? defaults.requiredBand, defaults.requiredBand ?? "regular");
+  const bonusDice = clampInt(raw.bonusDice ?? defaults.bonusDice, 0, 2, 0);
+  const penaltyDice = clampInt(raw.penaltyDice ?? defaults.penaltyDice, 0, 2, 0);
+  const flatMod = clampInt(raw.flatMod ?? defaults.flatMod, -99, 99, 0);
+
+  const showSanLoss = m.lossOnly === true
+    || m.showSanLoss === true
+    || (m.showSanLoss === undefined && m.rollType === "SN");
+  const has = (key) => Object.prototype.hasOwnProperty.call(raw, key);
+  const hasPreset = has("sanLossPreset") && raw.sanLossPreset !== undefined && raw.sanLossPreset !== null && String(raw.sanLossPreset).trim() !== "";
+  let pair;
+  if (!showSanLoss) {
+    pair = fallbackPair;
+  } else if (hasPreset) {
+    pair = parseSanLossPair({
+      preset: raw.sanLossPreset,
+      success: raw.sanLossSuccess,
+      fail: raw.sanLossFail,
+      fallback: fallbackText,
+    });
+  } else if (has("sanLossSuccess") || has("sanLossFail")) {
+    pair = parseSanLossPair({
+      preset: "custom",
+      success: raw.sanLossSuccess ?? fallbackPair.sanLossSuccess,
+      fail: raw.sanLossFail ?? fallbackPair.sanLossFail,
+      fallback: fallbackText,
+    });
+  } else {
+    pair = fallbackPair;
+  }
+
+  return {
+    requiredBand,
+    bonusDice,
+    penaltyDice,
+    flatMod,
+    sanLossSuccess: pair.sanLossSuccess,
+    sanLossFail: pair.sanLossFail,
+  };
+}
+
+async function openGestureDialog(model, { dialogApi } = {}) {
+  const m = isPlainObject(model) ? model : {};
+  const api = dialogApi ?? globalThis.foundry?.applications?.api?.DialogV2;
+  if (!api || typeof api.input !== "function") return null;
+  const title = typeof m.title === "string" && m.title.trim()
+    ? m.title.trim()
+    : (m.label
+      ? gestureText("BRP.coc.dialog.titleWithLabel", "{label} · 检定").replaceAll("{label}", m.label)
+      : gestureText("BRP.coc.dialog.title", "检定"));
+  const config = {
+    window: { title },
+    classes: ["dialog", "coc-check-window"],
+    content: renderGestureDialogHTML(m),
+    ok: { label: gestureText("BRP.coc.dialog.ok", "确定") },
+    cancel: { label: gestureText("BRP.coc.dialog.cancel", "取消") },
+    position: { width: 380 },
+  };
+  let raw;
+  try {
+    raw = await api.input(config);
+  } catch (e) {
+    gestureWarn("检定对话框失败：", e?.message ?? e);
+    return null;
+  }
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  return normalizeGestureDialogResult(raw, m);
+}
+
+function buildGestureBasePayload(base, label) {
+  const src = isPlainObject(base) ? base : {};
+  const out = { ...src };
+  if (isPlainObject(src.extraParams)) Object.assign(out, src.extraParams);
+  out.label = label;
+  return out;
+}
+
+function buildGestureRollParams(base, { cardType, choice, isSan, joinMessageId }) {
+  const src = isPlainObject(base) ? base : {};
+  const out = buildGestureBasePayload(src, choice.label ?? undefined);
+  const label = src.label ?? defaultLabel(src.rollType, src.characteristic);
+  out.rollType = src.rollType;
+  out.cardType = cardType;
+  out.label = label;
+  out.requiredBand = choice.requiredBand;
+  out.bonusDice = choice.bonusDice;
+  out.penaltyDice = choice.penaltyDice;
+  out.flatMod = choice.flatMod;
+  out.shiftKey = true;
+  if (isSan) {
+    out.sanLossSuccess = choice.sanLossSuccess;
+    out.sanLossFail = choice.sanLossFail;
+  }
+  if (src.omitRawTarget === true) {
+    delete out.rawScore;
+    delete out.targetScore;
+  }
+  if (joinMessageId) out.joinMessageId = joinMessageId;
+  else delete out.joinMessageId;
+  return out;
+}
+
+function buildGestureRequestRecord(base, choice, askDialogOnClick) {
+  const src = isPlainObject(base) ? base : {};
+  const isSan = src.rollType === "SN";
+  const label = src.label ?? defaultLabel(src.rollType, src.characteristic);
+  const record = buildGestureRollParams(src, { cardType: "NO", choice, isSan, joinMessageId: null });
+  record.label = label;
+  record.cardType = "NO";
+  if (src.omitRawTarget === true && src.targetScore !== undefined && src.targetScore !== null) {
+    record.targetScore = src.targetScore;
+    if (src.rawScore !== undefined && src.rawScore !== null) record.rawScore = src.rawScore;
+  }
+  if (isSan) record.sanLossPreset = inferSanPreset(choice, undefined);
+  record.askDialogOnClick = askDialogOnClick === true;
+  return record;
+}
+
+function buildTriggerParamsFromRecord(record, choice, isSan) {
+  const rec = isPlainObject(record) ? record : {};
+  const out = { ...rec };
+  if (isPlainObject(rec.extraParams)) Object.assign(out, rec.extraParams);
+  const cardType = isSan ? "NO" : (rec.cardType ?? "NO");
+  const label = rec.label ?? defaultLabel(rec.rollType, rec.characteristic);
+  out.rollType = rec.rollType;
+  out.cardType = cardType;
+  out.label = label;
+  out.requiredBand = choice.requiredBand;
+  out.bonusDice = choice.bonusDice;
+  out.penaltyDice = choice.penaltyDice;
+  out.flatMod = choice.flatMod;
+  out.shiftKey = true;
+  if (isSan) {
+    out.sanLossSuccess = choice.sanLossSuccess;
+    out.sanLossFail = choice.sanLossFail;
+  }
+  if (rec.omitRawTarget === true) {
+    delete out.rawScore;
+    delete out.targetScore;
+  }
+  delete out.askDialogOnClick;
+  return out;
+}
+
+function readRequestRecord(message) {
+  const direct = message?.flags?.brp?.coc?.request;
+  if (isPlainObject(direct)) return direct;
+  try {
+    if (typeof message?.getFlag === "function") {
+      const coc = message.getFlag("brp", "coc");
+      if (isPlainObject(coc?.request)) return coc.request;
+    }
+  } catch { /* fall through */ }
+  return null;
+}
+
+const gestureCheckApi = () => globalThis.game?.brp?.BRPCheck ?? BRPCheck;
 
 export class BRPCheck {
 
@@ -1069,7 +1522,17 @@ export class BRPCheck {
 
   // Prep the chat card
   static async startChat(chatMsgData) {
-    let html = await foundry.applications.handlebars.renderTemplate(chatMsgData.chatTemplate, chatMsgData)
+    const templateFile = String(chatMsgData?.chatTemplate ?? "").split(/[\\/]/).pop() ?? ""
+    let renderData = chatMsgData
+    if (CHAT_VIEW_TEMPLATES.has(templateFile)) {
+      try {
+        renderData = buildChatCardView(chatMsgData)
+      } catch (e) {
+        gestureWarn("聊天卡视图构建失败，回落原始数据：", e?.message ?? e)
+        renderData = chatMsgData
+      }
+    }
+    let html = await foundry.applications.handlebars.renderTemplate(chatMsgData.chatTemplate, renderData)
     return html
   }
 
@@ -1204,6 +1667,14 @@ export class BRPCheck {
     let origin = game.user.id
     let originGM = game.user.isGM
 
+    // A roll-request card is executed on the clicking client so the frontend's
+    // permission rule (`game.user.isGM || actor.isOwner`) is evaluated against
+    // the user who actually clicked, not the active GM it would be relayed to.
+    if (presetType === 'coc-request-roll') {
+      await BRPCheck.rollRequest(targetChatId, { isGM: game.user?.isGM === true })
+      return
+    }
+
     //Single writer: Foundry's activeGM is deterministic among active GMs
     //(highest role, then lowest user id, core users.mjs). Every client routes
     //chat-button work to it; that client's BRPLuck._spendChain serializes the
@@ -1236,6 +1707,16 @@ export class BRPCheck {
     let targetMsg = await game.messages.get(data.targetChatId)
 
     switch (presetType) {
+      case "coc-request-roll": {
+        const message = targetMsg ?? await game.messages.get(data.targetChatId)
+        const actor = BRPCheck._actorById(message?.flags?.brp?.coc?.request?.actorId)
+        const gm = data.originGM === true
+        if (!(gm || actor?.isOwner === true)) {
+          ui.notifications?.warn?.(gestureText("BRP.coc.request.noPermission", "没有权限执行此检定请求。"))
+          return
+        }
+        return await BRPCheck.rollRequest(data.targetChatId, { actor, isGM: true })
+      }
       case "close-card":
         await GRCard.GRClose(data)
         break
@@ -1287,38 +1768,399 @@ export class BRPCheck {
   }
 
 
+  static _messageFlag(message, key) {
+    try {
+      if (typeof message?.getFlag === "function") {
+        const value = message.getFlag('brp', key)
+        if (value !== undefined) return value
+      }
+    } catch { /* fall through */ }
+    return message?.flags?.brp?.[key]
+  }
+
+  static _isStaleCard(message) {
+    // Timestamps that are missing/invalid compare false (NaN > limit), so a
+    // timestamp-less card counts as fresh — same as `new Date(undefined)`.
+    const ageSec = (Date.now() - new Date(message?.timestamp).getTime()) / 1000
+    return Number.isFinite(ageSec) && ageSec > 60 * 60 * 24
+  }
+
+  // Single scan behind both checkNewMsg and checkFromGesture: first open card
+  // of the type in collection order (never "most recent"), GR only by initiator.
+  static _scanOpenCards(config) {
+    const result = { firstMessage: null, firstId: null, firstStale: false, freshCount: 0 }
+    const cardType = config?.cardType
+    if (!cardType) return result
+    const collection = ui?.chat?.collection
+    if (!collection || typeof collection.filter !== 'function') return result
+    const initiator = config?.chatCard?.[0]?.particId ?? null
+    const messages = collection.filter(message => {
+      if (
+        cardType === BRPCheck._messageFlag(message, 'cardType') &&
+        BRPCheck._messageFlag(message, 'state') !== 'closed'
+      ) {
+        if (cardType === 'GR') {
+          return BRPCheck._messageFlag(message, 'initiator') === initiator
+        }
+        return true
+      }
+      return false
+    })
+    if (!messages.length) return result
+    result.firstMessage = messages[0]
+    result.firstId = messages[0].id ?? messages[0]._id ?? null
+    result.firstStale = BRPCheck._isStaleCard(messages[0])
+    for (const message of messages) {
+      if (!BRPCheck._isStaleCard(message)) result.freshCount += 1
+    }
+    return result
+  }
+
   //Check to see if there is an open card that matches the cardTyoe that's not more than a day old
   static async checkNewMsg(config) {
     //Each CoC attack is its own card: joining an older open attack would merge
     //two unrelated fights into one comparison. Generic opposed (OP) cards keep
     //the native "one open card, add the opponent" flow.
     if (BRPCheck.isCoC() && config.cardType === 'CB') { return false }
-    let messages = ui.chat.collection.filter(message => {
-      if (
-        config.cardType === message.getFlag('brp', 'cardType') &&
-        message.getFlag('brp', 'state') !== 'closed'
-      ) {
-        if (['GR'].includes(config.cardType)) {
-          return message.getFlag('brp', 'initiator') === config.chatCard[0].particId
-        }
-        return true
-      }
+    const scan = BRPCheck._scanOpenCards(config)
+    if (!scan.firstMessage) { return false }
+    // Old messages can't be used if message is more than a day old mark it as resolved
+    if (scan.firstStale) {
+      await scan.firstMessage.setFlag('brp', 'state', 'closed')
       return false
-    })
+    }
+    return scan.firstId
+  }
 
-    if (messages.length) {
-      // Old messages can't be used if message is more than a day old mark it as resolved
-      const timestamp = new Date(messages[0].timestamp)
-      const now = new Date()
-      const timeDiffSec = (now - timestamp) / 1000
-      if (60 * 60 * 24 < timeDiffSec) {
-        await messages[0].setFlag('brp', 'state', 'closed')
-        messages = []
+  static _actorById(actorId) {
+    if (!actorId) return null
+    const actors = globalThis.game?.actors
+    if (!actors) return null
+    const tokens = actors.tokens
+    if (tokens) {
+      if (typeof tokens.get === 'function') {
+        try { const tokenActor = tokens.get(actorId); if (tokenActor) return tokenActor } catch { /* fall through */ }
       }
+      if (Object.prototype.hasOwnProperty.call(tokens, actorId)) return tokens[actorId]
+    }
+    if (typeof actors.get === 'function') {
+      try { const actor = actors.get(actorId); if (actor) return actor } catch { /* fall through */ }
+    }
+    if (Array.isArray(actors)) return actors.find(actor => (actor?.id ?? actor?._id) === actorId) ?? null
+    if (Array.isArray(actors.contents)) return actors.contents.find(actor => (actor?.id ?? actor?._id) === actorId) ?? null
+    if (typeof actors === 'object') return actors[actorId] ?? null
+    return null
+  }
+
+  static async _requestMessage(messageId) {
+    if (!messageId) return null
+    if (typeof messageId === 'object') return messageId
+    const messages = globalThis.game?.messages
+    if (!messages) return null
+    if (typeof messages.get === 'function') {
+      try { return await messages.get(messageId) ?? null } catch { return null }
+    }
+    if (Array.isArray(messages)) return messages.find(message => (message?.id ?? message?._id) === messageId) ?? null
+    if (Array.isArray(messages.contents)) {
+      return messages.contents.find(message => (message?.id ?? message?._id) === messageId) ?? null
+    }
+    if (typeof messages === 'object') return messages[messageId] ?? null
+    return null
+  }
+
+  // Single decision machine for every CoC gesture surface: the caller only
+  // forwards modifiers. Left click asks, Shift+left quick-rolls, right click
+  // opposes, Alt+right combines, GM Ctrl/Meta+left creates a roll request; SAN
+  // always stays a normal card and its Alt/Shift branches adjust the loss pair.
+  static async checkFromGesture(base, { modifiers = {}, isGM, dialogApi = null, actor = null } = {}) {
+    const gm = isGM === true || (isGM === undefined && globalThis.game?.user?.isGM === true)
+    const src = isPlainObject(base) ? base : {}
+    let resolvedActor = actor ?? (isPlainObject(src.actor) ? src.actor : null)
+    if (!resolvedActor) resolvedActor = BRPCheck._actorById(src.actorId ?? src.particId)
+    const update = await BRPCheck._prepareCheckGesture(src, { modifiers, isGM: gm, dialogApi, actor: resolvedActor })
+    if (!update) return null
+    if (update.kind === 'request') {
+      const message = await BRPCheck.createRequestCard(update.record, { actor: resolvedActor })
+      return { kind: 'request', record: update.record, message }
+    }
+    const check = gestureCheckApi()
+    if (typeof check?._trigger !== 'function') {
+      gestureWarn("BRPCheck._trigger 缺席，检定未执行")
+      return null
+    }
+    const result = await check._trigger({
+      ...update.params,
+      shiftKey: true,
+      actor: resolvedActor,
+      token: resolvedActor?.token ?? null,
+    })
+    if (update.autoResolve === true) {
+      await BRPCheck._autoResolveOpposed(check, update.params.joinMessageId)
+    }
+    return {
+      kind: 'roll',
+      cardType: update.cardType,
+      params: update.params,
+      autoResolve: update.autoResolve === true,
+      result,
+      messageId: result,
+    }
+  }
+
+  static async _prepareCheckGesture(base, { modifiers = {}, isGM = false, dialogApi = null, actor = null } = {}) {
+    const src = isPlainObject(base) ? base : {}
+    const mods = normalizeModifiers(modifiers)
+    const rightClick = mods.button === 2
+    const ctrl = mods.ctrlKey || mods.metaKey
+    const shift = mods.shiftKey
+    const alt = mods.altKey
+    const isSan = src.rollType === 'SN'
+    const requestMode = !rightClick && isGM === true && ctrl
+
+    const actorName = src.actorName ?? actor?.name ?? ''
+    const label = src.label ?? defaultLabel(src.rollType, src.characteristic)
+    const pair = resolveGestureSanPair(src, actor)
+    const defaults = {
+      requiredBand: 'regular',
+      bonusDice: 0,
+      penaltyDice: 0,
+      flatMod: clampInt(src.flatMod, -99, 99, 0),
+      sanLossPreset: inferSanPreset(pair, src.sanLossPreset),
+      sanLossSuccess: pair.sanLossSuccess,
+      sanLossFail: pair.sanLossFail,
     }
 
-    if (!messages.length) { return false }
-    else { return messages[0].id }
+    const defaultChoice = () => ({
+      requiredBand: defaults.requiredBand,
+      bonusDice: defaults.bonusDice,
+      penaltyDice: defaults.penaltyDice,
+      flatMod: defaults.flatMod,
+      sanLossSuccess: defaults.sanLossSuccess,
+      sanLossFail: defaults.sanLossFail,
+    })
+
+    const runDialog = async ({ showDifficulty, showSanLoss, lossOnly = false }) => {
+      const model = {
+        actorName,
+        label,
+        targetScore: src.targetScore,
+        rollType: src.rollType,
+        showDifficulty: lossOnly ? false : showDifficulty,
+        showSanLoss: lossOnly ? true : showSanLoss,
+        lossOnly: lossOnly === true,
+        defaults: {
+          requiredBand: defaults.requiredBand,
+          bonusDice: defaults.bonusDice,
+          penaltyDice: defaults.penaltyDice,
+          flatMod: defaults.flatMod,
+          sanLossPreset: defaults.sanLossPreset,
+          sanLossSuccess: defaults.sanLossSuccess,
+          sanLossFail: defaults.sanLossFail,
+        },
+      }
+      return await openGestureDialog(model, { dialogApi })
+    }
+
+    const makeRequest = (choice, askDialogOnClick) => {
+      const record = buildGestureRequestRecord(src, choice, askDialogOnClick)
+      if (!record.actorName && actor?.name) record.actorName = actor.name
+      if (!record.actorId && (actor?.id ?? actor?._id)) record.actorId = actor.id ?? actor._id
+      return { kind: 'request', record }
+    }
+
+    const makeRoll = async (cardType, choice) => {
+      let scan = null
+      let joinMessageId = null
+      if (cardType === 'OP' || cardType === 'GR') {
+        const joinConfig = {
+          cardType,
+          chatCard: [{ particId: src.actorId ?? src.particId ?? null }],
+        }
+        const openId = await BRPCheck.checkNewMsg(joinConfig)
+        joinMessageId = openId || null
+        scan = BRPCheck._scanOpenCards(joinConfig)
+      }
+      const params = buildGestureRollParams(src, { cardType, choice, isSan, joinMessageId })
+      if (src.label === undefined) params.label = label
+      // Second participant joining an opposed card auto-resolves, but only when
+      // exactly one open OP card existed at gesture time (two or more make the
+      // join target itself ambiguous). GR never auto-resolves: one roll against
+      // up to five skills is the keeper's call.
+      const autoResolve = cardType === 'OP' && !!joinMessageId && scan?.freshCount === 1
+      return { kind: 'roll', cardType, params, autoResolve }
+    }
+
+    if (requestMode) {
+      if (isSan) {
+        if (shift && alt) {
+          const picked = await runDialog({ showDifficulty: false, showSanLoss: true, lossOnly: true })
+          if (!picked) return null
+          return makeRequest({
+            ...defaultChoice(),
+            sanLossSuccess: picked.sanLossSuccess,
+            sanLossFail: picked.sanLossFail,
+          }, false)
+        }
+        if (alt) {
+          const picked = await runDialog({ showDifficulty: true, showSanLoss: true })
+          if (!picked) return null
+          return makeRequest(picked, false)
+        }
+        if (shift) {
+          return makeRequest(defaultChoice(), true)
+        }
+        const picked = await runDialog({ showDifficulty: true, showSanLoss: false })
+        if (!picked) return null
+        return makeRequest(picked, false)
+      }
+      if (shift) {
+        return makeRequest(defaultChoice(), true)
+      }
+      const picked = await runDialog({ showDifficulty: true, showSanLoss: false })
+      if (!picked) return null
+      return makeRequest(picked, false)
+    }
+
+    let cardType
+    if (isSan) cardType = 'NO'
+    else if (rightClick) cardType = alt ? 'GR' : 'OP'
+    else cardType = src.cardType ?? 'NO'
+
+    if (isSan) {
+      if (shift && alt) {
+        const picked = await runDialog({ showDifficulty: false, showSanLoss: true, lossOnly: true })
+        if (!picked) return null
+        return makeRoll('NO', {
+          ...defaultChoice(),
+          sanLossSuccess: picked.sanLossSuccess,
+          sanLossFail: picked.sanLossFail,
+        })
+      }
+      if (alt && !shift) {
+        const picked = await runDialog({ showDifficulty: true, showSanLoss: true })
+        if (!picked) return null
+        return makeRoll('NO', picked)
+      }
+      if (shift) {
+        return makeRoll('NO', defaultChoice())
+      }
+      const picked = await runDialog({ showDifficulty: true, showSanLoss: false })
+      if (!picked) return null
+      return makeRoll('NO', picked)
+    }
+
+    if (shift) {
+      return makeRoll(cardType, defaultChoice())
+    }
+    const picked = await runDialog({ showDifficulty: true, showSanLoss: false })
+    if (!picked) return null
+    return makeRoll(cardType, picked)
+  }
+
+  // Second participant joined: poll briefly for the joined entry (a player's
+  // join is written by the active GM and syncs back), then call the system
+  // cocResolve. Give up silently if it never arrives, leaving manual resolution.
+  static async _autoResolveOpposed(check, messageId) {
+    if (typeof check?.cocResolve !== 'function' || !messageId) return null
+    const entryCount = () => {
+      try {
+        const flags = globalThis.game?.messages?.get?.(messageId)?.flags?.brp
+        if (!flags || flags.cardType !== 'OP' || flags.state === 'closed') return -1
+        return Array.isArray(flags.chatCard) ? flags.chatCard.length : 0
+      } catch { return -1 }
+    }
+    let count = entryCount()
+    for (let attempt = 0; attempt < 12 && count >= 0 && count < 2; attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 100))
+      count = entryCount()
+    }
+    if (count !== 2) return null
+    try {
+      return await check.cocResolve({ messageId, applyDamage: false })
+    } catch (e) {
+      gestureWarn("对抗检定自动结算失败：", e?.message ?? e)
+      return null
+    }
+  }
+
+  static async createRequestCard(record, { actor = null } = {}) {
+    const rec = isPlainObject(record) ? record : {}
+    const alias = actor?.name ?? rec.actorName ?? globalThis.game?.user?.name ?? ""
+    const chat = globalThis.ChatMessage
+    if (typeof chat?.create !== "function") {
+      gestureWarn("ChatMessage.create 缺席，检定请求卡未创建")
+      return null
+    }
+    let content = ""
+    const render = globalThis.foundry?.applications?.handlebars?.renderTemplate
+    if (typeof render === "function") {
+      try {
+        const rendered = await render(REQUEST_CARD_TEMPLATE, { ...rec, record: rec })
+        if (typeof rendered === "string") content = rendered
+      } catch (e) {
+        gestureWarn("检定请求卡渲染失败：", e?.message ?? e)
+      }
+    }
+    return await chat.create({
+      content,
+      speaker: { alias },
+      flags: { brp: { coc: { request: rec } } },
+    })
+  }
+
+  static async rollRequest(messageId, { actor = null, isGM, dialogApi = null } = {}) {
+    const message = await BRPCheck._requestMessage(messageId)
+    const rec = readRequestRecord(message)
+    if (!rec) return null
+    let resolvedActor = actor ?? (isPlainObject(rec.actor) ? rec.actor : null)
+    if (!resolvedActor) resolvedActor = BRPCheck._actorById(rec.actorId)
+    const gm = isGM === true || (isGM === undefined && globalThis.game?.user?.isGM === true)
+    if (!(gm || resolvedActor?.isOwner === true)) {
+      try { globalThis.ui?.notifications?.warn?.(gestureText("BRP.coc.request.noPermission", "没有权限执行此检定请求。")) } catch { /* 通知面缺席 */ }
+      gestureWarn("无权限执行检定请求")
+      return null
+    }
+    const isSan = rec.rollType === 'SN'
+    const pair = resolveGestureSanPair(rec, resolvedActor)
+    const recordDefaults = {
+      requiredBand: normalizeRequiredBand(rec.requiredBand, "regular"),
+      bonusDice: clampInt(rec.bonusDice, 0, 2, 0),
+      penaltyDice: clampInt(rec.penaltyDice, 0, 2, 0),
+      flatMod: clampInt(rec.flatMod, -99, 99, 0),
+      sanLossSuccess: pair.sanLossSuccess,
+      sanLossFail: pair.sanLossFail,
+    }
+    let choice = recordDefaults
+    if (rec.askDialogOnClick === true) {
+      const model = {
+        actorName: rec.actorName ?? resolvedActor?.name ?? "",
+        label: rec.label ?? defaultLabel(rec.rollType, rec.characteristic),
+        targetScore: rec.targetScore,
+        rollType: rec.rollType,
+        showDifficulty: true,
+        showSanLoss: isSan,
+        lossOnly: false,
+        defaults: {
+          requiredBand: recordDefaults.requiredBand,
+          bonusDice: recordDefaults.bonusDice,
+          penaltyDice: recordDefaults.penaltyDice,
+          flatMod: recordDefaults.flatMod,
+          sanLossPreset: inferSanPreset(pair, rec.sanLossPreset),
+          sanLossSuccess: pair.sanLossSuccess,
+          sanLossFail: pair.sanLossFail,
+        },
+      }
+      const picked = await openGestureDialog(model, { dialogApi })
+      if (!picked) return null
+      choice = { ...recordDefaults, ...picked }
+    }
+    const params = buildTriggerParamsFromRecord(rec, choice, isSan)
+    const check = gestureCheckApi()
+    if (typeof check?._trigger !== "function") {
+      gestureWarn("BRPCheck._trigger 缺席，检定请求未执行")
+      return null
+    }
+    return await check._trigger({ ...params, shiftKey: true, actor: resolvedActor, token: resolvedActor?.token ?? null })
   }
 
   // -------------------------------------------------------------------------

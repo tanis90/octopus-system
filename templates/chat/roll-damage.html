@@ -1,33 +1,44 @@
-<form class="brp gr-card">
-  <div class="">
-    {{#if (eq rollType 'IM')}}
-      <div class="bold">{{localize 'BRP.card.IM'}}</div>
-    {{else}}
-      <div class="bold">{{localize 'BRP.card.DM'}}</div>
-    {{/if}}
-    <ol class="gr-list">
-      {{#each chatCard as |c key|}}
-        <div class="dice-roll" data-action="expandRoll">
-          <li class='actor-roll'>
-            <img class="open-actor" src="{{c.particImg}}" height="60" width="60" data-tooltip="{{c.particName}}" />
-            <div class="roll-details">
-              <div class="header roll-truncate">
-                <div class='name'>
-                  <span class="tag">{{c.label}} ({{c.rollFormula}})</span>
-                </div>
+<form class="brp gr-card {{cardClass}}" data-coc-kind="{{dataKind}}" data-coc-state="{{state}}">
+  <ol class="gr-list">
+    {{#each entries as |entry|}}
+      <div class="dice-roll coc-entry" data-action="expandRoll">
+        <li class="actor-roll">
+          <header class="coc-head">
+            {{#if entry.avatar.hasSrc}}
+              <img class="open-actor coc-avatar" src="{{entry.avatar.src}}" alt="" data-tooltip="{{entry.name}}" />
+            {{else}}
+              <span class="coc-avatar coc-avatar-fallback">{{entry.avatar.fallback}}</span>
+            {{/if}}
+            <span class="coc-actor">{{entry.name}}</span>
+            <span class="coc-kind">{{localize ../kindKey}}</span>
+          </header>
+          <div class="coc-body">
+            <div class="coc-main">
+              <div class="coc-title-row">
+                <span class="coc-label">{{#if entry.label}}{{entry.label}}{{else}}{{localize entry.labelKey}}{{/if}}</span>
               </div>
-              <span class="pending">{{c.rollVal}} {{#if c.tier}}{{localize (concat 'BRP.cocBand.' c.tier)}}{{#if c.specLabel}} - {{c.specLabel}}{{/if}}{{else}}{{#if (eq c.resultLevel "4")}} {{localize 'BRP.critical' }}-{{c.specLabel}} {{/if}} {{#if (eq c.resultLevel "3")}}{{c.specLabel}} {{/if}}{{/if}}</span>
+              {{#if entry.hasChips}}
+                <div class="coc-chip-row">
+                  {{#each entry.chips as |chip|}}
+                    <span class="{{chip.className}}">{{#if chip.labelKey}}{{localize chip.labelKey}}{{else}}{{chip.text}}{{/if}}</span>
+                  {{/each}}
+                </div>
+              {{/if}}
             </div>
-          </li>
-          <div class="actor-roll dice-tooltip">
-            <div class="owner-only" data-partic-id="{{c.particId}}" data-partic-type="{{c.particType}}">
-              <div class="rollHidden">{{localize 'BRP.impact'}}:{{c.rollFormula}}</div>
-              <div class="rollHidden">{{localize 'BRP.dice'}}:{{c.diceRolled}}</div>
-              <div class="rollHidden bottom-line">{{c.resultLabel}}</div>
+            <div class="coc-stamp {{entry.stamp.tone}}">
+              <span class="coc-stamp-label">{{localize entry.stamp.labelKey}}</span>
+              <span class="coc-stamp-value">{{entry.stamp.value}}</span>
             </div>
           </div>
+        </li>
+        <div class="actor-roll dice-tooltip">
+          <div class="owner-only" data-partic-id="{{entry.raw.particId}}" data-partic-type="{{entry.raw.particType}}">
+            <div class="rollHidden">{{localize 'BRP.impact'}}:{{entry.raw.rollFormula}}</div>
+            <div class="rollHidden">{{localize 'BRP.dice'}}:{{entry.raw.diceRolled}}</div>
+            <div class="rollHidden bottom-line">{{entry.raw.resultLabel}}</div>
+          </div>
         </div>
-      {{/each}}
-    </ol>
-  </div>
+      </div>
+    {{/each}}
+  </ol>
 </form>

@@ -1,0 +1,18 @@
+<div class="coc-request-card">
+  <div class="coc-request-head">
+    <span class="coc-request-actor">{{record.actorName}}</span>
+    <span class="coc-request-label">{{record.label}}</span>
+    {{#if record.targetScore}}
+      <span class="coc-request-target">{{localize 'BRP.coc.request.target' score=record.targetScore}}</span>
+    {{/if}}
+  </div>
+  <div class="coc-request-meta">
+    <span class="coc-request-difficulty">{{#if (eq record.requiredBand 'hard')}}{{localize 'BRP.coc.request.difficulty' band=(localize 'BRP.coc.chat.band.hard')}}{{else}}{{#if (eq record.requiredBand 'extreme')}}{{localize 'BRP.coc.request.difficulty' band=(localize 'BRP.coc.chat.band.extreme')}}{{else}}{{localize 'BRP.coc.request.difficulty' band=(localize 'BRP.coc.chat.band.regular')}}{{/if}}{{/if}}</span>
+    <span class="coc-request-bonus">{{localize 'BRP.coc.request.bonus' n=record.bonusDice}}</span>
+    <span class="coc-request-penalty">{{localize 'BRP.coc.request.penalty' n=record.penaltyDice}}</span>
+    {{#isOr (eq record.rollType 'SN') record.sanLossFail}}
+      <span class="coc-request-san">{{localize 'BRP.coc.request.sanLoss' success=record.sanLossSuccess fail=record.sanLossFail}}</span>
+    {{/isOr}}
+  </div>
+  <button type="button" class="cardbutton coc-request-roll" data-preset="coc-request-roll">{{localize 'BRP.coc.request.roll'}}</button>
+</div>
