@@ -1,5 +1,4 @@
 import { BRPCheck } from "../apps/check.mjs"
-import { isCtrlKey } from '../apps/helper.mjs'
 import { BRPID } from '../brpid/brpid.mjs';
 import { skillTotal } from '../rules/coc-skill-fields.mjs'
 
@@ -72,8 +71,6 @@ export class BRPItem extends Item {
   async roll() {
     const item = this;
     const actor = this.actor;
-    let altKey = event.altKey;
-    let ctrlKey = isCtrlKey(event ?? false);
     let cardType = "NO";
     let rollType = ""
     let skillId = "";
@@ -87,9 +84,6 @@ export class BRPItem extends Item {
       case 'skill':
         rollType = "SK"
         skillId = item._id
-        if (ctrlKey) { cardType = 'OP' }
-        if (altKey) { cardType = 'GR' }
-        if (altKey & ctrlKey) { cardType='CO' }
         break
       case 'weapon':
         rollType = "CM"

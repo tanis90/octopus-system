@@ -5,10 +5,10 @@
 // The M3 rule blocks live in sibling pure modules and are re-exported here so
 // callers keep a single `Rules.active()` entry point:
 //   ./coc-dice.mjs    bonus/penalty tens dice, d100 reading, formula maxima
-//   ./coc-combat.mjs  weapon profile, damage tiers, opposed combat, modifiers
+//   ./coc-combat.mjs  weapon profile, damage tiers, close combat, modifiers
 //   ./coc-wounds.mjs  HP/major wound/dying/first aid/medicine/weekly healing
 import { CoCDice, d100Formula, resolveD100, maxOfFormula } from './coc-dice.mjs'
-import { CoCCombatRules, bandRank, compareOpposed, resolveCloseCombat, halfDamageBonus } from './coc-combat.mjs'
+import { CoCCombatRules, bandRank, resolveCloseCombat, halfDamageBonus } from './coc-combat.mjs'
 import { CoCWoundRules } from './coc-wounds.mjs'
 import { CoCSanity, SINGLE_LOSS_THRESHOLD } from './coc-sanity.mjs'
 
@@ -242,7 +242,7 @@ export const CoCRules = {
     },
 
     // Band achieved is what a caller must compare; the numeric level keeps the
-    // legacy 0-4 shape but hard and regular both map to 2, so opposed and
+    // legacy 0-4 shape but hard and regular both map to 2, so close-combat and
     // damage decisions must read `band`.
     bandRank,
 
@@ -340,6 +340,5 @@ export {
   resolveD100,
   maxOfFormula,
   bandRank,
-  compareOpposed,
   resolveCloseCombat,
 }

@@ -2,8 +2,8 @@
 //
 // Mirrors the frontend presentation layer that used to rebuild the chat card
 // from `msg.flags.brp`: the same variant/kind resolution, difficulty ladder,
-// dice chips, result stamp, SAN strip, status chips, luck footer, group verdict,
-// seat row and closed-card empty state — but as plain data with i18n keys, so
+// dice chips, result stamp, SAN strip, status chips, luck footer, group verdict
+// and closed-card empty state — but as plain data with i18n keys, so
 // the owner's own Handlebars templates render the final card.
 
 const CARD_TYPE_LABEL_KEYS = Object.freeze({
@@ -16,9 +16,6 @@ const CARD_TYPE_LABEL_KEYS = Object.freeze({
   SK: "BRP.coc.cardKind.SK",
   RE: "BRP.coc.cardKind.RE",
   PP: "BRP.coc.cardKind.PP",
-  OP: "BRP.coc.cardKind.OP",
-  GR: "BRP.coc.cardKind.GR",
-  CO: "BRP.coc.cardKind.CO",
   CB: "BRP.coc.cardKind.CB",
   DM: "BRP.coc.cardKind.DM",
   IM: "BRP.coc.cardKind.IM",
@@ -26,10 +23,10 @@ const CARD_TYPE_LABEL_KEYS = Object.freeze({
   CHECK: "BRP.coc.cardKind.CHECK",
 });
 
-const GROUP_CARD_TYPES = new Set(["OP", "GR", "CO", "CB"]);
+const GROUP_CARD_TYPES = new Set(["CB"]);
 const RESULT_ROLL_TYPES = new Set(["DM", "IM", "AR"]);
 const CHECK_ROLL_TYPES = new Set(["CM", "SN", "LK", "CH", "QC", "SK"]);
-const KNOWN_CARD_TYPES = new Set(["NO", "RE", "PP", "OP", "GR", "CO", "CB", "CD"]);
+const KNOWN_CARD_TYPES = new Set(["NO", "RE", "PP", "CB", "CD"]);
 const KNOWN_KIND_CODES = new Set(["RE", "PP", ...CHECK_ROLL_TYPES, ...RESULT_ROLL_TYPES]);
 
 const BAND_KEYS = Object.freeze({
@@ -41,15 +38,10 @@ const BAND_KEYS = Object.freeze({
 const REASON_KEYS = Object.freeze({
   "both-failed": "BRP.coc.chat.reason.both-failed",
   "both-missed": "BRP.coc.chat.reason.both-missed",
-  "equal-skill": "BRP.coc.chat.reason.equal-skill",
-  "equal-roll": "BRP.coc.chat.reason.equal-roll",
   "attacker-penalty-die": "BRP.coc.chat.reason.attacker-penalty-die",
   "cover-not-allowed": "BRP.coc.chat.reason.cover-not-allowed",
   "illegal-fightback": "BRP.coc.chat.reason.illegal-fightback",
   "unopposed": "BRP.coc.chat.reason.unopposed",
-  band: "BRP.coc.chat.reason.band",
-  skill: "BRP.coc.chat.reason.skill",
-  "lower-roll": "BRP.coc.chat.reason.lower-roll",
   "attacker-higher": "BRP.coc.chat.reason.attacker-higher",
   "defender-higher": "BRP.coc.chat.reason.defender-higher",
   dodged: "BRP.coc.chat.reason.dodged",
@@ -58,7 +50,7 @@ const REASON_KEYS = Object.freeze({
   hit: "BRP.coc.chat.reason.hit",
 });
 const REASON_UNKNOWN_KEY = "BRP.coc.chat.reason.unknown";
-const REROLL_REASONS = new Set(["equal-skill", "equal-roll", "attacker-penalty-die"]);
+const REROLL_REASONS = new Set(["attacker-penalty-die"]);
 
 const upper = (value) => String(value ?? "").trim().toUpperCase();
 const trim = (value) => String(value ?? "").trim();
@@ -84,7 +76,7 @@ function resolveVariant({ cardType, rollType, template, declare }) {
   if (RESULT_ROLL_TYPES.has(rollType) || /roll-(?:damage|armour)\.html/.test(template)) {
     return { name: "result", className: "coc-result" };
   }
-  if (GROUP_CARD_TYPES.has(cardType) || /roll-(?:opposed|combined|combat|cooperative)\.html/.test(template)) {
+  if (GROUP_CARD_TYPES.has(cardType) || /roll-combat\.html/.test(template)) {
     return { name: "group", className: "coc-group" };
   }
   if (CHECK_ROLL_TYPES.has(rollType) || KNOWN_CARD_TYPES.has(cardType)
@@ -96,9 +88,6 @@ function resolveVariant({ cardType, rollType, template, declare }) {
 
 function resolveKindCode(cardType, rollType, variantName) {
   if (variantName === "declare" || cardType === "CD") return "CD";
-  if (cardType === "OP") return "OP";
-  if (cardType === "GR") return "GR";
-  if (cardType === "CO") return "CO";
   if (cardType === "CB") return "CB";
   if (cardType === "RE") return "RE";
   if (cardType === "PP") return "PP";
@@ -590,7 +579,7 @@ function findWinnerEntry(entries, winner) {
   return null;
 }
 
-function resolveOpposedOutcome(data, entries) {
+function resolveCombatOutcome(data, entries) {
   const cocOutcome = data?.coc?.outcome && typeof data.coc.outcome === "object" ? data.coc.outcome : null;
   const entryOutcome = entries.find((entry) => entry?.opposedOutcome && typeof entry.opposedOutcome === "object")?.opposedOutcome ?? null;
   const reroll = data?.coc?.reroll && typeof data.coc.reroll === "object" ? data.coc.reroll : null;
@@ -610,7 +599,7 @@ function reasonKeyOf(reason) {
   return REASON_KEYS[trim(reason)] ?? REASON_UNKNOWN_KEY;
 }
 
-function buildOpposedVerdictView(resolved) {
+function buildCombatVerdictView(resolved) {
   if (!resolved) return null;
   const { reason, winner, winnerEntry, reroll } = resolved;
   const reasonKey = reasonKeyOf(reason);
@@ -618,9 +607,6 @@ function buildOpposedVerdictView(resolved) {
     const name = trim(winnerEntry?.particName);
     return {
       isWin: true,
-      isOpposed: false,
-      isCombined: false,
-      isCooperative: false,
       tone: "is-win",
       name,
       hasName: !!name,
@@ -632,85 +618,27 @@ function buildOpposedVerdictView(resolved) {
   const draw = REROLL_REASONS.has(reason) || reroll;
   return {
     isWin: false,
-    isOpposed: true,
-    isCombined: false,
-    isCooperative: false,
     tone: draw ? "is-draw" : "is-lose",
     reasonKey,
   };
 }
 
-function buildVerdictView(data, entries, meta, opposed) {
-  if (meta.kindCode === "OP" || meta.kindCode === "CB") {
-    return buildOpposedVerdictView(opposed);
-  }
-  if (meta.kindCode === "GR") {
-    const level = finite(data?.successLevel);
-    if (level === null || level === -1) return null;
-    let textKey;
-    let tone;
-    if (level === 0) { textKey = "BRP.coc.chat.groupAllFail"; tone = "is-fail"; }
-    else if (level === 1) { textKey = "BRP.coc.chat.groupAllSucceed"; tone = "is-success"; }
-    else { textKey = "BRP.coc.chat.groupPartial"; tone = "is-warn"; }
-    const rollResult = finite(data?.rollResult);
-    return {
-      isWin: false,
-      isOpposed: false,
-      isCombined: true,
-      isCooperative: false,
-      tone,
-      textKey,
-      hasRoll: rollResult !== null,
-      roll: rollResult === null ? "" : String(rollResult),
-    };
-  }
-  if (meta.kindCode === "CO") {
-    const label = trim(data?.successLabel);
-    const roll = finite(data?.successRoll);
-    if (!label && roll === null) return null;
-    const level = finite(data?.successLevel);
-    const tone = level !== null && level >= 2 ? "is-success" : "is-fail";
-    return {
-      isWin: false,
-      isOpposed: false,
-      isCombined: false,
-      isCooperative: true,
-      tone,
-      hasLabel: !!label,
-      label,
-      hasRoll: roll !== null,
-      roll: roll === null ? "" : String(roll),
-    };
-  }
-  return null;
+function buildVerdictView(meta, opposed) {
+  if (meta.kindCode !== "CB") return null;
+  return buildCombatVerdictView(opposed);
 }
 
-function buildActionsView(meta, state, entries, data) {
-  if (state === "closed") return null;
-  const kind = meta.kindCode;
-  if (!["OP", "CB", "GR", "CO"].includes(kind)) return null;
-  const initiator = data?.initiator ?? entries[0]?.particId ?? "";
-  const initiatorType = data?.initiatorType ?? entries[0]?.particType ?? "";
-  const buttons = [];
-  if (kind === "OP" || kind === "CB") {
-    buttons.push({
-      preset: kind === "OP" ? "resolve-op-card" : "resolve-cb-card",
-      className: `cardbutton gm-visible-only${kind === "OP" && entries.length < 2 ? " coc-not-ready" : ""}`,
+function buildActionsView(meta, state) {
+  if (state === "closed" || meta.kindCode !== "CB") return null;
+  const buttons = [
+    {
+      preset: "resolve-cb-card",
+      className: "cardbutton gm-visible-only",
       labelKey: "BRP.resolveCard",
-    });
-    buttons.push({ preset: "close-card", className: "cardbutton gm-visible-only", labelKey: "BRP.coc.chat.closeCheck" });
-  } else {
-    buttons.push({
-      preset: kind === "GR" ? "resolve-gr-card" : "resolve-co-card",
-      className: "cardbutton owner-only",
-      labelKey: "BRP.resolveCard",
-      hasPartic: true,
-      particId: initiator === undefined || initiator === null ? "" : String(initiator),
-      particType: initiatorType === undefined || initiatorType === null ? "" : String(initiatorType),
-    });
-    buttons.push({ preset: "close-card", className: "cardbutton owner-only", labelKey: "BRP.coc.chat.closeCheck" });
-  }
-  return { opNotReady: kind === "OP" && entries.length < 2, buttons };
+    },
+    { preset: "close-card", className: "cardbutton gm-visible-only", labelKey: "BRP.coc.chat.closeCheck" },
+  ];
+  return { buttons };
 }
 
 function buildGroupEntriesView(entries, ctx) {
@@ -752,24 +680,20 @@ function buildGroupEntriesView(entries, ctx) {
 
 function buildGroupView(data, entries, meta) {
   const closed = meta.state === "closed";
-  const opposed = (meta.kindCode === "OP" || meta.kindCode === "CB")
-    ? resolveOpposedOutcome(data, entries)
-    : null;
-  // Tie / cover: the system wrote an outcome but keeps the card open. Render
-  // rolls, stamps and the verdict exactly like a closed card; keep buttons.
+  const opposed = meta.kindCode === "CB" ? resolveCombatOutcome(data, entries) : null;
+  // Cover: the system wrote an outcome but keeps the card open. Render rolls,
+  // stamps and the verdict exactly like a closed card; keep buttons.
   const pending = !closed && !!opposed && (opposed.reroll === true || REROLL_REASONS.has(opposed.reason));
   const showResult = closed || pending;
   const empty = entries.length === 0;
   const entryViews = buildGroupEntriesView(entries, { showResult, meta, opposed, state: meta.state });
-  const verdict = showResult ? buildVerdictView(data, entries, meta, opposed) : null;
-  const actions = empty ? null : buildActionsView(meta, meta.state, entries, data);
+  const verdict = showResult ? buildVerdictView(meta, opposed) : null;
+  const actions = empty ? null : buildActionsView(meta, meta.state);
   return {
     entries: entryViews,
     showResult,
     empty,
     emptyKey: "BRP.coc.chat.cardClosed",
-    showSeat: !showResult && meta.kindCode === "OP" && entries.length === 1,
-    awaitingKey: "BRP.coc.chat.awaitingOpponent",
     verdict,
     actions,
     showActions: !!actions,
@@ -823,8 +747,6 @@ export function buildChatCardView(chatMsgData) {
     showResult: group ? group.showResult : false,
     empty: group ? group.empty : false,
     emptyKey: group?.emptyKey ?? "BRP.coc.chat.cardClosed",
-    showSeat: group ? group.showSeat : false,
-    awaitingKey: group?.awaitingKey ?? "BRP.coc.chat.awaitingOpponent",
     verdict: group ? group.verdict : null,
     actions: group ? group.actions : null,
     showActions: group ? group.showActions : false,

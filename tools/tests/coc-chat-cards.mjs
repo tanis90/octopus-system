@@ -44,9 +44,6 @@ const NEW_KEYS = {
   "BRP.coc.cardKind.SK": ["技能检定", "Skill Roll"],
   "BRP.coc.cardKind.RE": ["抵抗检定", "Resistance Roll"],
   "BRP.coc.cardKind.PP": ["意志对抗", "POW v POW"],
-  "BRP.coc.cardKind.OP": ["对抗检定", "Opposed Roll"],
-  "BRP.coc.cardKind.GR": ["联合检定", "Combined Roll"],
-  "BRP.coc.cardKind.CO": ["协作检定", "Cooperative Roll"],
   "BRP.coc.cardKind.CB": ["战斗检定", "Combat Roll"],
   "BRP.coc.cardKind.DM": ["伤害掷骰", "Damage Roll"],
   "BRP.coc.cardKind.IM": ["伤害掷骰", "Damage Roll"],
@@ -59,15 +56,10 @@ const NEW_KEYS = {
 
   "BRP.coc.chat.reason.both-failed": ["双方均失败", "Both failed"],
   "BRP.coc.chat.reason.both-missed": ["双方均未命中", "Both missed"],
-  "BRP.coc.chat.reason.equal-skill": ["平局", "Draw"],
-  "BRP.coc.chat.reason.equal-roll": ["平局", "Draw"],
   "BRP.coc.chat.reason.attacker-penalty-die": ["掩体成功", "Cover taken"],
   "BRP.coc.chat.reason.cover-not-allowed": ["无法扑掩体", "Cannot dive for cover"],
   "BRP.coc.chat.reason.illegal-fightback": ["枪械无法反击", "Firearms cannot fight back"],
   "BRP.coc.chat.reason.unopposed": ["未遭防御", "Undefended"],
-  "BRP.coc.chat.reason.band": ["成功等级更高", "Higher success level"],
-  "BRP.coc.chat.reason.skill": ["技能更高", "Higher skill"],
-  "BRP.coc.chat.reason.lower-roll": ["点数更低", "Lower roll"],
   "BRP.coc.chat.reason.attacker-higher": ["攻击方等级更高", "Attacker higher"],
   "BRP.coc.chat.reason.defender-higher": ["防守方等级更高", "Defender higher"],
   "BRP.coc.chat.reason.dodged": ["闪避成功", "Dodged"],
@@ -80,13 +72,10 @@ const NEW_KEYS = {
   "BRP.coc.chat.attacker": ["攻击方", "Attacker"],
   "BRP.coc.chat.defender": ["防守方", "Defender"],
   "BRP.coc.chat.cardClosed": ["卡片已关闭", "Card closed"],
-  "BRP.coc.chat.awaitingOpponent": ["等待对手加入", "Waiting for an opponent to join"],
   "BRP.coc.chat.closeCheck": ["关闭检定", "Close Check"],
+  "BRP.coc.chat.retiredCheck": ["该检定已停用。", "This check is retired."],
   "BRP.coc.chat.treatmentApplied": ["有效", "Effective"],
   "BRP.coc.chat.treatmentIneffective": ["无效", "No effect"],
-  "BRP.coc.chat.groupAllFail": ["全员失败", "Everyone failed"],
-  "BRP.coc.chat.groupAllSucceed": ["全员成功", "Everyone succeeded"],
-  "BRP.coc.chat.groupPartial": ["部分成功", "Partial success"],
   "BRP.coc.chat.luckOrigin": ["原 {value}", "Was {value}"],
   "BRP.coc.chat.luckOriginTitle": ["幸运调整前骰值", "Die result before Luck adjustment"],
 
@@ -125,7 +114,6 @@ const NEW_KEYS = {
   ],
   "BRP.coc.chat.damageFacesAria": ["伤害骰面 {faces}", "Damage die faces {faces}"],
   "BRP.coc.chat.verdictWinAria": ["{name} 胜：{reason}", "{name} wins: {reason}"],
-  "BRP.coc.chat.verdictWithRollAria": ["{text} {roll}", "{text} {roll}"],
 
   "BRP.coc.request.target": ["目标 {score}%", "Target {score}%"],
   "BRP.coc.request.difficulty": ["难度：{band}", "Difficulty: {band}"],
@@ -173,7 +161,7 @@ const sealEntry = (overrides = {}) => ({
   ...overrides,
 });
 
-const opEntries = () => [
+const duelEntries = () => [
   {
     rollType: "SK", particName: "调查员甲", particId: "actor-a", particType: "actor", particImg: "/img/a.png",
     label: "侦查", targetScore: 60, rawScore: 60, band: "hard", bandRank: 3, bandLabel: "困难成功",
@@ -391,148 +379,124 @@ const opEntries = () => [
 }
 
 // ==========================================================================
-// 2. Group cards: OP/CB/GR/CO, verdicts, pending result, seat row, empty
+// 2. Combat group card (CB): verdicts, pending cover result, empty state
 // ==========================================================================
 {
-  const entries = opEntries();
+  const entries = duelEntries();
   const view = viewOf({
-    cardType: "OP", rollType: "SK", state: "closed", chatCard: entries,
-    coc: { outcome: { winner: "attacker", reason: "band" } },
+    cardType: "CB", rollType: "CM", state: "closed", chatCard: entries,
+    coc: { outcome: { winner: "attacker", reason: "attacker-higher" } },
   });
-  check("op.closed.entries",
-    view.isGroup && view.dataKind === "op" && view.kindKey === "BRP.coc.cardKind.OP"
+  check("cb.closed.entries",
+    view.isGroup && view.dataKind === "cb" && view.kindKey === "BRP.coc.cardKind.CB"
     && view.showResult && view.entries.length === 2
     && view.entries.every((entry) => entry.hasStamp && entry.stamp.compact === true)
     && view.entries[0].isWinner && !view.entries[1].isWinner,
     view.entries.map((entry) => ({ winner: entry.isWinner, stamp: entry.hasStamp })));
-  check("op.closed.verdict",
+  check("cb.closed.verdict",
     view.verdict && view.verdict.isWin && view.verdict.tone === "is-win"
     && view.verdict.name === "调查员甲" && view.verdict.hasName
-    && view.verdict.reasonKey === "BRP.coc.chat.reason.band"
+    && view.verdict.reasonKey === "BRP.coc.chat.reason.attacker-higher"
     && view.verdict.winKey === "BRP.coc.chat.win",
     view.verdict);
-  check("op.closed.noActions", view.showActions === false && view.actions === null);
+  check("cb.closed.noActions", view.showActions === false && view.actions === null);
   const firstBands = view.entries[0].bands;
-  check("op.closed.bands",
+  check("cb.closed.bands",
     firstBands.cells[0].isRequired && firstBands.cells[1].isAchieved && !firstBands.cells[2].isRequired,
     firstBands.cells);
-  check("op.closed.dice.rules",
+  check("cb.closed.dice.rules",
     view.entries[0].dice === null
     && view.entries[1].dice.hasPenalty && view.entries[1].dice.chosenTens === "2"
     && view.entries[1].dice.units === "1" && view.entries[1].dice.dropped.length === 0,
     view.entries.map((entry) => entry.dice));
 }
 {
-  const entries = opEntries().map((entry) => ({ ...entry, opposedOutcome: undefined }));
+  const entries = duelEntries().map((entry) => ({ ...entry, opposedOutcome: undefined }));
   const cases = [
     ["both-failed", "BRP.coc.chat.reason.both-failed", "is-lose"],
     ["both-missed", "BRP.coc.chat.reason.both-missed", "is-lose"],
-    ["equal-skill", "BRP.coc.chat.reason.equal-skill", "is-draw"],
-    ["equal-roll", "BRP.coc.chat.reason.equal-roll", "is-draw"],
     ["attacker-penalty-die", "BRP.coc.chat.reason.attacker-penalty-die", "is-draw"],
     ["cover-not-allowed", "BRP.coc.chat.reason.cover-not-allowed", "is-lose"],
     ["illegal-fightback", "BRP.coc.chat.reason.illegal-fightback", "is-lose"],
     ["unopposed", "BRP.coc.chat.reason.unopposed", "is-lose"],
+    ["attacker-higher", "BRP.coc.chat.reason.attacker-higher", "is-lose"],
+    ["defender-higher", "BRP.coc.chat.reason.defender-higher", "is-lose"],
+    ["dodged", "BRP.coc.chat.reason.dodged", "is-lose"],
+    ["dodge-tie", "BRP.coc.chat.reason.dodge-tie", "is-lose"],
+    ["fightback-tie", "BRP.coc.chat.reason.fightback-tie", "is-lose"],
+    ["hit", "BRP.coc.chat.reason.hit", "is-lose"],
     ["some-new-reason", "BRP.coc.chat.reason.unknown", "is-lose"],
   ];
   for (const [reason, reasonKey, tone] of cases) {
     const view = viewOf({
-      cardType: "OP", rollType: "SK", state: "closed", chatCard: entries,
+      cardType: "CB", rollType: "CM", state: "closed", chatCard: entries,
       coc: { outcome: { winner: null, reason } },
     });
     check(`verdict.reason.${reason}`,
-      view.verdict && view.verdict.isOpposed && !view.verdict.isWin
+      view.verdict && !view.verdict.isWin
       && view.verdict.tone === tone && view.verdict.reasonKey === reasonKey,
       view.verdict);
   }
 }
 {
-  const entries = opEntries();
+  const entries = duelEntries();
   const view = viewOf({
-    cardType: "OP", rollType: "SK", state: "open", chatCard: entries,
-    coc: { outcome: { winner: "attacker", reason: "band" } },
+    cardType: "CB", rollType: "CM", state: "open", chatCard: entries,
+    coc: { outcome: { winner: "attacker", reason: "attacker-higher" } },
   });
-  check("op.open.noResult",
+  check("cb.open.noResult",
     view.showResult === false && view.entries.every((entry) => !entry.hasStamp && entry.dice === null)
     && view.verdict === null);
-  check("op.open.actions",
-    view.showActions && view.actions.opNotReady === false
-    && view.actions.buttons.map((button) => button.preset).join(",") === "resolve-op-card,close-card"
-    && view.actions.buttons.every((button) => button.className.includes("gm-visible-only")),
+  check("cb.open.actions",
+    view.showActions
+    && view.actions.buttons.map((button) => button.preset).join(",") === "resolve-cb-card,close-card"
+    && view.actions.buttons.every((button) => button.className.includes("gm-visible-only"))
+    && view.actions.opNotReady === undefined,
     view.actions);
-  check("op.open.remove",
+  check("cb.open.remove",
     view.entries.every((entry) => entry.showRemove)
     && view.entries.every((entry, index) => entry.index === index));
-  check("op.open.requiredOnly",
+  check("cb.open.requiredOnly",
     view.entries[0].showBands && view.entries[0].bands.cells[0].isRequired
     && view.entries[0].bands.cells.every((cell) => !cell.isAchieved));
 }
 {
-  const [first] = opEntries();
-  const one = viewOf({ cardType: "OP", rollType: "SK", state: "open", chatCard: [first] });
-  check("op.seatRow",
-    one.showSeat === true && one.showResult === false
-    && one.showActions && one.actions.opNotReady === true
-    && one.actions.buttons.find((button) => button.preset === "resolve-op-card").className.includes("coc-not-ready")
-    && !one.actions.buttons.find((button) => button.preset === "close-card").className.includes("coc-not-ready"),
-    { seat: one.showSeat, actions: one.actions });
-  const two = viewOf({ cardType: "OP", rollType: "SK", state: "open", chatCard: opEntries() });
-  check("op.noSeatWithTwo", two.showSeat === false && two.actions.opNotReady === false);
-  const closed = viewOf({ cardType: "OP", rollType: "SK", state: "closed", chatCard: [first] });
-  check("op.closedNoSeat", closed.showSeat === false && closed.showResult === true);
-  const tie = viewOf({
-    cardType: "OP", rollType: "SK", state: "open", chatCard: [first],
-    coc: { outcome: { winner: null, reroll: true, reason: "equal-skill" } },
-  });
-  check("op.tieNoSeat", tie.showSeat === false && tie.showResult === true);
-  const gr = viewOf({ cardType: "GR", rollType: "SK", state: "open", chatCard: [first] });
-  const cb = viewOf({ cardType: "CB", rollType: "CM", state: "open", chatCard: [first] });
-  check("gr.cb.noSeat", gr.showSeat === false && cb.showSeat === false);
-  check("gr.actions.ownerOnly",
-    gr.showActions
-    && gr.actions.buttons.map((button) => button.preset).join(",") === "resolve-gr-card,close-card"
-    && gr.actions.buttons[0].className.includes("owner-only")
-    && gr.actions.buttons[0].hasPartic
-    && gr.actions.buttons[0].particId === "actor-a"
-    && gr.actions.buttons[0].particType === "actor"
-    && gr.actions.buttons[1].className.includes("owner-only"),
-    gr.actions);
-  const co = viewOf({
-    cardType: "CO", rollType: "SK", state: "open", chatCard: [first],
-    initiator: "actor-z", initiatorType: "token",
-  });
-  check("co.actions",
-    co.actions.buttons.map((button) => button.preset).join(",") === "resolve-co-card,close-card"
-    && co.actions.buttons[0].particId === "actor-z"
-    && co.actions.buttons[0].particType === "token",
-    co.actions);
+  const [first] = duelEntries();
+  const one = viewOf({ cardType: "CB", rollType: "CM", state: "open", chatCard: [first] });
+  check("cb.open.singleEntryNoSeat",
+    !("showSeat" in one) && !("awaitingKey" in one)
+    && one.showResult === false && one.showActions
+    && one.actions.buttons.map((button) => button.preset).join(",") === "resolve-cb-card,close-card"
+    && one.actions.buttons.every((button) => !button.className.includes("coc-not-ready")),
+    { actions: one.actions });
+  const closed = viewOf({ cardType: "CB", rollType: "CM", state: "closed", chatCard: [first] });
+  check("cb.closed.singleEntryNoSeat", !("showSeat" in closed) && closed.showResult === true);
+  for (const retiredType of ["OP", "GR", "CO"]) {
+    const retired = viewOf({ cardType: retiredType, rollType: "SK", state: "open", chatCard: [first] });
+    check(`retired.view.${retiredType}`,
+      retired.variant !== "group" && retired.kindKey !== `BRP.coc.cardKind.${retiredType}`
+      && retired.actions === null && retired.verdict === null
+      && !("showSeat" in retired),
+      { variant: retired.variant, kindKey: retired.kindKey, actions: retired.actions });
+  }
 }
 {
-  // Tie / cover while still open: results render like a closed card, buttons stay.
-  const entries = opEntries().map((entry) => ({ ...entry, opposedOutcome: undefined }));
-  const tie = viewOf({
-    cardType: "OP", rollType: "SK", state: "open", chatCard: entries,
-    coc: {
-      outcome: { winner: null, reroll: true, reason: "equal-skill" },
-      reroll: { reason: "equal-skill", mode: "both" },
-    },
-  });
-  check("op.pending.tie",
-    tie.showResult === true && tie.showSeat === false
-    && tie.verdict && tie.verdict.isOpposed && tie.verdict.tone === "is-draw"
-    && tie.verdict.reasonKey === "BRP.coc.chat.reason.equal-skill"
-    && tie.entries.every((entry) => entry.hasStamp && entry.stamp.compact)
-    && tie.entries.every((entry) => !entry.isWinner)
-    && tie.showActions && tie.actions.buttons.some((button) => button.preset === "resolve-op-card"),
-    { verdict: tie.verdict, actions: tie.actions });
+  // Cover while still open: results render like a closed card, buttons stay.
+  const entries = duelEntries().map((entry) => ({ ...entry, opposedOutcome: undefined }));
   const cover = viewOf({
     cardType: "CB", rollType: "CM", state: "open", chatCard: entries,
-    coc: { outcome: { winner: null, reroll: true, reason: "attacker-penalty-die" } },
+    coc: {
+      outcome: { winner: null, reroll: true, reason: "attacker-penalty-die" },
+      reroll: { reason: "attacker-penalty-die", mode: "attacker", penaltyDice: 1 },
+    },
   });
   check("cb.pending.cover",
     cover.showResult === true && cover.verdict && cover.verdict.tone === "is-draw"
     && cover.verdict.reasonKey === "BRP.coc.chat.reason.attacker-penalty-die"
-    && cover.showActions);
+    && cover.entries.every((entry) => entry.hasStamp && entry.stamp.compact)
+    && cover.showActions
+    && cover.actions.buttons.some((button) => button.preset === "resolve-cb-card"),
+    { verdict: cover.verdict, actions: cover.actions });
 }
 {
   const entries = [
@@ -588,44 +552,13 @@ const opEntries = () => [
     dead);
 }
 {
-  const entries = opEntries().slice(0, 1);
-  for (const [level, textKey, tone] of [
-    [0, "BRP.coc.chat.groupAllFail", "is-fail"],
-    [1, "BRP.coc.chat.groupAllSucceed", "is-success"],
-    [0.5, "BRP.coc.chat.groupPartial", "is-warn"],
-  ]) {
-    const view = viewOf({
-      cardType: "GR", rollType: "SK", state: "closed", chatCard: entries,
-      successLevel: level, rollResult: 42,
-    });
-    check(`gr.verdict.${level}`,
-      view.verdict && view.verdict.isCombined && view.verdict.tone === tone
-      && view.verdict.textKey === textKey && view.verdict.hasRoll && view.verdict.roll === "42",
-      view.verdict);
-  }
-  const none = viewOf({
-    cardType: "GR", rollType: "SK", state: "closed", chatCard: entries,
-    successLevel: -1, rollResult: 42,
-  });
-  check("gr.verdict.none", none.verdict === null);
-  const co = viewOf({
-    cardType: "CO", rollType: "SK", state: "closed", chatCard: opEntries(),
-    successLevel: 3, successLabel: "困难成功", successRoll: 23,
-  });
-  check("co.verdict",
-    co.verdict && co.verdict.isCooperative && co.verdict.tone === "is-success"
-    && co.verdict.hasLabel && co.verdict.label === "困难成功"
-    && co.verdict.hasRoll && co.verdict.roll === "23",
-    co.verdict);
-}
-{
-  const empty = viewOf({ cardType: "GR", rollType: "SK", state: "closed", chatCard: [] });
+  const empty = viewOf({ cardType: "CB", rollType: "CM", state: "closed", chatCard: [] });
   check("empty.closedGroup",
     empty.empty === true && empty.emptyKey === "BRP.coc.chat.cardClosed"
     && empty.entries.length === 0 && empty.showActions === false && empty.verdict === null,
     empty);
-  const notEmpty = viewOf({ cardType: "GR", rollType: "SK", state: "open", chatCard: [] });
-  check("empty.openGroup", notEmpty.empty === true && notEmpty.showActions === false);
+  const open = viewOf({ cardType: "CB", rollType: "CM", state: "open", chatCard: [] });
+  check("empty.openGroup", open.empty === true && open.showActions === false);
 }
 
 // ==========================================================================
@@ -712,10 +645,7 @@ const opEntries = () => [
   const byTemplate = [
     ["systems/brp/templates/chat/roll-damage.html", "result", "damage"],
     ["systems/brp/templates/chat/roll-armour.html", "result", "armour"],
-    ["systems/brp/templates/chat/roll-opposed.html", "group", "op"],
-    ["systems/brp/templates/chat/roll-combined.html", "group", "gr"],
     ["systems/brp/templates/chat/roll-combat.html", "group", "cb"],
-    ["systems/brp/templates/chat/roll-cooperative.html", "group", "co"],
     ["systems/brp/templates/chat/roll-result.html", "seal", "check"],
     ["systems/brp/templates/chat/quick-combat.html", "seal", "qc"],
     ["systems/brp/templates/chat/roll-declare.html", "declare", "declare"],
@@ -724,13 +654,13 @@ const opEntries = () => [
     const cardType = variant === "group" ? dataKind.toUpperCase() : "NO";
     const rollType = variant === "result" ? (dataKind === "armour" ? "AR" : "DM")
       : variant === "seal" ? (dataKind === "qc" ? "QC" : "")
-      : variant === "declare" ? "CM" : "SK";
+      : variant === "declare" ? "CM" : variant === "group" ? "CM" : "SK";
     const view = viewOf({ chatTemplate, cardType, rollType, chatCard: [] });
     check(`variant.${dataKind}`,
       view.variant === variant && view.dataKind === dataKind,
       { variant: view.variant, dataKind: view.dataKind });
   }
-  const defaults = viewOf({ chatTemplate: "systems/brp/templates/chat/roll-opposed.html", cardType: "OP" });
+  const defaults = viewOf({ chatTemplate: "systems/brp/templates/chat/roll-combat.html", cardType: "CB", rollType: "CM" });
   check("state.defaultByVariant", defaults.state === "open"
     && viewOf({ chatTemplate: "systems/brp/templates/chat/roll-result.html", cardType: "NO", rollType: "SK" }).state === "closed");
   const re = viewOf({ cardType: "RE", rollType: "SK", chatCard: [] });
@@ -745,17 +675,19 @@ const opEntries = () => [
 // 4. Templates: view-model fields + legacy hooks
 // ==========================================================================
 const TEMPLATES = [
-  "roll-result.html", "roll-opposed.html", "roll-combined.html", "roll-combat.html",
-  "roll-cooperative.html", "roll-damage.html", "roll-armour.html", "roll-declare.html",
-  "quick-combat.html", "roll-request.html",
+  "roll-result.html", "roll-combat.html", "roll-damage.html", "roll-armour.html",
+  "roll-declare.html", "quick-combat.html", "roll-request.html",
 ];
-const CARD_TEMPLATES = TEMPLATES.slice(0, 9);
+const CARD_TEMPLATES = TEMPLATES.slice(0, -1);
 const templateText = Object.fromEntries(TEMPLATES.map((name) => [name, read(`templates/chat/${name}`)]));
 {
   const all = CARD_TEMPLATES.map((name) => templateText[name]).join("\n");
   for (const name of ["madness-perma.html", "itemDescription.html"]) {
     check(`template.untouched.${name}`, existsSync(join(ROOT, "templates/chat", name)));
   }
+  check("retired.templatesAbsent",
+    ["roll-opposed.html", "roll-combined.html", "roll-cooperative.html"]
+      .every((name) => !existsSync(join(ROOT, "templates/chat", name))));
   check("hooks.formBrpGrCard", CARD_TEMPLATES.every((name) => /class="brp gr-card[^"]*"/.test(templateText[name])));
   check("hooks.grList", CARD_TEMPLATES.every((name) => /<ol class="gr-list[^"]*"/.test(templateText[name])));
   check("hooks.diceRollExpand",
@@ -770,13 +702,15 @@ const templateText = Object.fromEntries(TEMPLATES.map((name) => [name, read(`tem
     && /data-preset="luck-spend-5" data-index="\{\{entry\.index\}\}"/.test(templateText["roll-result.html"])
     && /data-preset="luck-spend-10" data-index="\{\{entry\.index\}\}"/.test(templateText["roll-result.html"])
     && /data-preset="luck-spend-custom" data-index="\{\{entry\.index\}\}"/.test(templateText["roll-result.html"]));
-  for (const preset of ["resolve-op-card", "resolve-cb-card", "resolve-gr-card", "resolve-co-card", "close-card", "remove-gr-roll"]) {
+  for (const preset of ["resolve-cb-card", "close-card", "remove-gr-roll"]) {
     check(`hooks.preset.${preset}`, all.includes(`data-preset="${preset}"`));
   }
-  check("hooks.removeGrRollRank", /data-rank="\{\{entry\.index\}\}"[^>]*data-preset="remove-gr-roll"/.test(templateText["roll-opposed.html"]));
+  check("hooks.noRetiredPresets",
+    ["resolve-op-card", "resolve-gr-card", "resolve-co-card"].every((preset) => !all.includes(`data-preset="${preset}"`)));
+  check("hooks.removeGrRollRank", /data-rank="\{\{entry\.index\}\}"[^>]*data-preset="remove-gr-roll"/.test(templateText["roll-combat.html"]));
   check("hooks.ownerOnlyPartic",
     /class="[^"]*owner-only[^"]*"[^>]*data-partic-id="[^"]*"[^>]*data-partic-type="[^"]*"/.test(templateText["roll-result.html"])
-    && /class="[^"]*owner-only[^"]*"[^>]*data-partic-id="\{\{initiator\}\}"[^>]*data-partic-type="\{\{initiatorType\}\}"/.test(templateText["roll-opposed.html"]));
+    && /class="[^"]*owner-only[^"]*"[^>]*data-partic-id="\{\{entry\.raw\.particId\}\}"/.test(templateText["roll-combat.html"]));
   check("hooks.gmVisibleOnly", /gm-visible-only/.test(all));
   check("hooks.declareDataAttrs",
     ["data-mt-declare-card", "data-mt-declare-entry", "data-mt-declare-hit", "data-mt-declare-dice",
@@ -793,11 +727,11 @@ const templateText = Object.fromEntries(TEMPLATES.map((name) => [name, read(`tem
     && !templateText["roll-request.html"].includes("data-request-id"));
   check("template.viewFields",
     /data-coc-kind="\{\{dataKind\}\}" data-coc-state="\{\{state\}\}"/.test(templateText["roll-result.html"])
-    && /data-coc-kind="\{\{dataKind\}\}" data-coc-state="\{\{state\}\}"/.test(templateText["roll-opposed.html"])
+    && /data-coc-kind="\{\{dataKind\}\}" data-coc-state="\{\{state\}\}"/.test(templateText["roll-combat.html"])
     && /\{\{#each entries as \|entry\|\}\}/.test(templateText["roll-result.html"])
-    && /\{\{#if verdict\}\}/.test(templateText["roll-opposed.html"])
-    && /\{\{#if showSeat\}\}/.test(templateText["roll-opposed.html"])
-    && /\{\{#if empty\}\}/.test(templateText["roll-opposed.html"]));
+    && /\{\{#if verdict\}\}/.test(templateText["roll-combat.html"])
+    && /\{\{#if empty\}\}/.test(templateText["roll-combat.html"])
+    && !templateText["roll-combat.html"].includes("showSeat"));
 }
 
 // ==========================================================================
@@ -829,13 +763,9 @@ const templateText = Object.fromEntries(TEMPLATES.map((name) => [name, read(`tem
     "BRP.coc.chat.attacker",
     "BRP.coc.chat.defender",
     "BRP.coc.chat.cardClosed",
-    "BRP.coc.chat.awaitingOpponent",
     "BRP.coc.chat.closeCheck",
     "BRP.coc.chat.treatmentApplied",
     "BRP.coc.chat.treatmentIneffective",
-    "BRP.coc.chat.groupAllFail",
-    "BRP.coc.chat.groupAllSucceed",
-    "BRP.coc.chat.groupPartial",
     "BRP.coc.chat.luckOrigin",
     "BRP.coc.chat.luckOriginTitle",
     "BRP.coc.firstAid",
@@ -922,6 +852,11 @@ const templateText = Object.fromEntries(TEMPLATES.map((name) => [name, read(`tem
     zh["BRP.closeCard"] === zh["BRP.coc.chat.closeCheck"]
     && en["BRP.closeCard"] === en["BRP.coc.chat.closeCheck"],
     { zh: zh["BRP.closeCard"], en: en["BRP.closeCard"] });
+  const skillHints = ["en", "zh-CN", "fr", "es"].map((lang) => JSON.parse(read(`lang/${lang}.json`)).BRP?.skillHint ?? "");
+  check("i18n.retiredShortcutHintsClean",
+    skillHints.every((text) => text.length > 0)
+    && skillHints.every((text) => !/CTRL|ALT|对抗检定|联合检定|协作检定|opposed|combined|cooperative|oppos|combin|coop/i.test(text)),
+    skillHints);
   // Informative, non-silent report.
   console.log(`\n== i18n static check ==`);
   console.log(`templates use ${literalKeys.size} literal keys + ${dynamicKeys.size} view-model keys = ${used.size} total`);
@@ -996,6 +931,118 @@ const templateText = Object.fromEntries(TEMPLATES.map((name) => [name, read(`tem
   const checkColors = [...checkCss.matchAll(/#[0-9a-fA-F]{3,8}\b/g)].map((match) => match[0].toLowerCase());
   check("css.checkNoNewLiteralColors", checkColors.every((color) => allowed.has(color)),
     [...new Set(checkColors.filter((color) => !allowed.has(color)))]);
+  check("css.retiredRulesRemoved",
+    !css.includes("resolve-gr-card") && !css.includes("resolve-op-card") && !css.includes("resolve-co-card")
+    && !css.includes(".coc-seat") && !css.includes("coc-not-ready")
+    && !css.includes(".coc-verdict-roll") && !css.includes(".coc-verdict.is-success")
+    && !css.includes(".coc-verdict.is-warn") && !css.includes(".coc-verdict.is-fail")
+    && css.includes('resolve-cb-card'));
+}
+
+// ==========================================================================
+// 7. Legacy OP/GR/CO messages stay frozen: buttons and cocResolve no-op
+// ==========================================================================
+{
+  const baseFoundry = () => ({
+    applications: {
+      api: {
+        DialogV2: class {},
+        ApplicationV2: class {},
+        DocumentSheetV2: class {},
+        HandlebarsApplicationMixin: (base) => class extends base {},
+      },
+      handlebars: { renderTemplate: async () => "" },
+      sheets: { ActorSheetV2: class {}, ItemSheetV2: class {} },
+      ux: { ContextMenu: { implementation: class {} } },
+    },
+    utils: { deepClone: (value) => value },
+  });
+  globalThis.foundry = baseFoundry();
+  globalThis.CONST = { CHAT_MESSAGE_STYLES: { OTHER: 0 } };
+  globalThis.ActiveEffect = class {};
+  globalThis.Actor = class {};
+  globalThis.Item = class {};
+  const renders = [];
+  const warns = [];
+  globalThis.ui = {
+    notifications: { warn(message) { warns.push(message); } },
+    chat: { scrollBottom() {} },
+  };
+  const legacyMessages = new Map();
+  const victim = {
+    id: "a2", name: "乙", type: "character", isOwner: true,
+    system: { attribs: { hp: { value: 10, max: 10 } } }, items: new Map(),
+  };
+  globalThis.game = {
+    user: { id: "gm", name: "GM", isGM: true },
+    i18n: { localize: (k) => k, format: (k) => k },
+    settings: { get: () => 0 },
+    users: { activeGM: { id: "gm" } },
+    actors: new Map([["a2", victim]]),
+    messages: legacyMessages,
+  };
+  globalThis.foundry.applications.handlebars.renderTemplate = async (template) => {
+    renders.push(template);
+    return "<div></div>";
+  };
+  globalThis.ChatMessage = {
+    async create(data) {
+      renders.push("chat-create");
+      return { id: "created", ...data };
+    },
+  };
+  const { BRPCheck } = await import("../../module/apps/check.mjs");
+  const makeLegacy = (id, cardType) => {
+    const message = {
+      id,
+      _id: id,
+      content: `<div class="legacy-${cardType}">stored</div>`,
+      timestamp: Date.now(),
+      updates: [],
+      flags: {
+        brp: {
+          cardType,
+          state: "open",
+          chatCard: [
+            { particId: "a1", particType: "actor", targetScore: 60, rawScore: 60, band: "regular", bandRank: 2, rollVal: 20, taskSuccess: true },
+            { particId: "a2", particType: "actor", targetScore: 50, rawScore: 50, band: "regular", bandRank: 2, rollVal: 30, taskSuccess: true },
+          ],
+        },
+      },
+      getFlag(scope, key) { return scope === "brp" ? this.flags.brp?.[key] : this.flags?.[scope]?.[key]; },
+      async setFlag() {},
+      async update(changes) { this.updates.push(changes); return this; },
+    };
+    legacyMessages.set(id, message);
+    return message;
+  };
+  const presets = ["resolve-op-card", "resolve-gr-card", "resolve-co-card", "close-card", "remove-gr-roll", "resolve-cb-card"];
+  for (const cardType of ["OP", "GR", "CO"]) {
+    const old = makeLegacy(`legacy-${cardType}`, cardType);
+    for (const presetType of presets) {
+      let threw = false;
+      let result;
+      try {
+        result = await BRPCheck.handleChatButton({
+          presetType, targetChatId: old.id, origin: "gm", originGM: true, dataset: { rank: "0" },
+        });
+      } catch { threw = true; }
+      check(`legacy.button.${cardType}.${presetType}`,
+        !threw && result?.error === "unsupported-card-type"
+        && old.updates.length === 0 && old.flags.brp.state === "open"
+        && old.content === `<div class="legacy-${cardType}">stored</div>`
+        && renders.length === 0,
+        { threw, result, updates: old.updates.length, renders });
+    }
+    const resolved = await BRPCheck.cocResolve({ messageId: old.id });
+    check(`legacy.cocResolve.${cardType}`,
+      resolved?.error === "unsupported-card-type" && old.updates.length === 0
+      && old.flags.brp.state === "open" && victim.system.attribs.hp.value === 10
+      && old.content === `<div class="legacy-${cardType}">stored</div>`
+      && renders.length === 0,
+      { resolved, updates: old.updates.length, hp: victim.system.attribs.hp.value, renders });
+  }
+  check("legacy.warnsRetired", warns.length > 0);
 }
 
 const passed = Object.values(checks).filter((value) => value === true).length;

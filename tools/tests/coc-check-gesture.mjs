@@ -5,11 +5,10 @@
 // Covers the ported interaction decision machine in module/apps/check.mjs
 // (BRPCheck.checkFromGesture / createRequestCard / rollRequest):
 //   A. dialog HTML, normalisation and clamping
-//   B. modifier matrix (left/Shift/right/Alt+right/GM Ctrl/Meta, SAN branches)
+//   B. modifier matrix (left/Shift/GM Ctrl/Meta, SAN branches, retired right-click/OP/GR/CO rejection)
 //   C. SAN loss-pair priority (sheet form -> actor system.special.sanLoss -> 1/1D6)
-//   D. joining an open card through checkNewMsg (GR initiator, 24h stale rule,
-//      first-in-collection pick, ambiguity guard, auto-resolve flag)
-//   E. auto-resolve after the second participant joins (cocResolve call, polling)
+//   D. retired card types cannot be joined/scanned; _trigger/normaliseRequest reject them
+//   E. CB cover reroll contract preserved; legacy OP reroll rejected
 //   F. roll-request record namespace flags.brp.coc.request, execution/permissions
 //   G. viewer visibility DOM helper (applyViewerVisibility) and render hook
 
@@ -69,7 +68,7 @@ const makeActor = (extra = {}) => ({
 });
 
 let msgSequence = 0;
-function makeMessage({ id, timestamp = Date.now(), cardType = "OP", state = "open", chatCard, initiator, extraFlags = {} } = {}) {
+function makeMessage({ id, timestamp = Date.now(), cardType = "NO", state = "open", chatCard, initiator, extraFlags = {} } = {}) {
   const brp = { cardType, state, ...extraFlags };
   if (chatCard !== undefined) brp.chatCard = chatCard;
   if (initiator !== undefined) brp.initiator = initiator;
@@ -78,7 +77,23 @@ function makeMessage({ id, timestamp = Date.now(), cardType = "OP", state = "ope
     timestamp,
     flags: { brp },
     closed: false,
+    updates: [],
     getFlag(scope, key) { return scope === "brp" ? this.flags.brp?.[key] : this.flags?.[scope]?.[key]; },
+    async update(changes) {
+      this.updates.push(changes);
+      for (const [path, value] of Object.entries(changes ?? {})) {
+        const parts = path.split(".");
+        let target = this;
+        for (let i = 0; i < parts.length - 1; i += 1) {
+          if (!target[parts[i]] || typeof target[parts[i]] !== "object") target[parts[i]] = {};
+          target = target[parts[i]];
+        }
+        target[parts[parts.length - 1]] = value;
+      }
+      if (changes?.["flags.brp.state"] === "closed") this.closed = true;
+      if (changes?.content !== undefined) this.content = changes.content;
+      return this;
+    },
     async setFlag(scope, key, value) {
       if (!this.flags[scope]) this.flags[scope] = {};
       this.flags[scope][key] = value;
@@ -94,13 +109,11 @@ function makeWorld({
   actors = [makeActor()],
   isGM = false,
   trigger = null,
-  cocResolve = null,
   dialogInput = null,
   renderTemplate = null,
   chatCreate = "default",
 } = {}) {
   const triggerCalls = [];
-  const resolveCalls = [];
   const created = [];
   const warns = [];
   const actorMap = new Map(actors.map((actor) => [actor.id, actor]));
@@ -108,16 +121,11 @@ function makeWorld({
   const list = [...messages];
   list.get = (id) => list.find((message) => (message?.id ?? message?._id) === id) ?? null;
   const collection = { filter: (fn) => list.filter(fn) };
-  const triggerFn = trigger ?? ((opts) => opts.joinMessageId ?? `new-${triggerCalls.length + 1}`);
-  const resolveFn = cocResolve ?? (async () => ({ winner: "attacker" }));
+  const triggerFn = trigger ?? (() => `new-${triggerCalls.length + 1}`);
   const checkApi = {
     async _trigger(opts) {
       triggerCalls.push(opts);
       return await triggerFn(opts);
-    },
-    async cocResolve(opts) {
-      resolveCalls.push(opts);
-      return await resolveFn(opts);
     },
   };
   globalThis.game = {
@@ -150,7 +158,7 @@ function makeWorld({
       },
     };
   }
-  return { triggerCalls, resolveCalls, created, warns, list, actorMap, checkApi };
+  return { triggerCalls, created, warns, list, actorMap, checkApi };
 }
 
 const dialogStub = (raw = { difficulty: "hard", bonusDice: "1", penaltyDice: "0", flatMod: "5" }) => {
@@ -302,28 +310,38 @@ const baseSan = {
   const world = makeWorld();
   const stub = dialogStub();
   const out = await BRPCheck.checkFromGesture(baseSkill, { modifiers: { button: 2 }, dialogApi: stub.api });
-  check("B2 右键 = 对抗 OP，仍弹对话框", out?.kind === "roll" && out.cardType === "OP"
-    && out.params.cardType === "OP" && stub.calls.length === 1 && world.triggerCalls.length === 1);
+  check("B2 右键已被拒绝：不弹对话框、不触发、不建卡", out?.error === "unsupported-gesture"
+    && stub.calls.length === 0 && world.triggerCalls.length === 0 && world.created.length === 0);
 }
 {
   const world = makeWorld();
   const stub = dialogStub();
   const out = await BRPCheck.checkFromGesture(baseSkill, { modifiers: { button: 2, altKey: true }, dialogApi: stub.api });
-  check("B3 Alt+右键 = 联合 GR", out?.kind === "roll" && out.cardType === "GR"
-    && out.params.cardType === "GR" && world.triggerCalls.length === 1);
+  check("B3 Alt+右键同样拒绝", out?.error === "unsupported-gesture"
+    && stub.calls.length === 0 && world.triggerCalls.length === 0);
 }
 {
   const world = makeWorld();
   const stub = dialogStub();
   const out = await BRPCheck.checkFromGesture(baseSkill, { modifiers: { button: 2, shiftKey: true }, dialogApi: stub.api });
-  check("B4 Shift+右键快滚 OP 无对话框", stub.calls.length === 0 && out?.kind === "roll"
-    && out.params.cardType === "OP" && out.params.requiredBand === "regular");
+  check("B4 Shift+右键同样拒绝", out?.error === "unsupported-gesture"
+    && stub.calls.length === 0 && world.triggerCalls.length === 0);
 }
 {
   const world = makeWorld();
   const stub = dialogStub();
   const out = await BRPCheck.checkFromGesture(baseSkill, { modifiers: { type: "contextmenu" }, dialogApi: stub.api });
-  check("B5 contextmenu 无 button 默认右键 OP", out?.params.cardType === "OP" && world.triggerCalls.length === 1);
+  check("B5 contextmenu 无 button 默认按右键拒绝", out?.error === "unsupported-gesture"
+    && stub.calls.length === 0 && world.triggerCalls.length === 0);
+}
+{
+  const world = makeWorld();
+  const stub = dialogStub();
+  for (const cardType of ["OP", "GR", "CO"]) {
+    const out = await BRPCheck.checkFromGesture({ ...baseSkill, cardType }, { modifiers: { button: 0 }, dialogApi: stub.api });
+    check(`B5-retired-${cardType} base cardType ${cardType} 拒绝且不造消息`, out?.error === "unsupported-card-type"
+      && stub.calls.length === 0 && world.triggerCalls.length === 0 && world.created.length === 0);
+  }
 }
 {
   const world = makeWorld();
@@ -425,22 +443,20 @@ const baseSan = {
   const world = makeWorld({ isGM: true });
   const stub = dialogStub();
   const out = await BRPCheck.checkFromGesture(baseSkill, { modifiers: { ctrlKey: true, button: 2, altKey: true }, isGM: true, dialogApi: stub.api });
-  check("B18 右键优先于 GM Ctrl 请求（Ctrl+Alt+右键 -> GR）", out?.kind === "roll"
-    && out.params.cardType === "GR" && world.created.length === 0 && world.triggerCalls.length === 1);
+  check("B18 右键优先于 GM Ctrl 请求：直接拒绝，不建请求/不掷骰", out?.error === "unsupported-gesture"
+    && world.created.length === 0 && world.triggerCalls.length === 0 && stub.calls.length === 0);
 }
 {
   const world = makeWorld();
   const stub = dialogStub();
   const out = await BRPCheck.checkFromGesture(baseSan, { modifiers: { button: 2, altKey: true }, dialogApi: stub.api });
-  check("B19 SAN 右键/Alt+右键仍强制 NO", out?.kind === "roll" && out.cardType === "NO"
-    && out.params.cardType === "NO" && stub.calls[0].content.includes('name="sanLossPreset"'));
+  check("B19 SAN 右键/Alt+右键拒绝", out?.error === "unsupported-gesture"
+    && stub.calls.length === 0 && world.triggerCalls.length === 0);
   const stub2 = dialogStub();
   const world2 = makeWorld();
   const out2 = await BRPCheck.checkFromGesture(baseSan, { modifiers: { button: 2 }, dialogApi: stub2.api });
-  check("B20 SAN 右键普通左键语义（只问难度不含损失字段）", out2?.params.cardType === "NO"
-    && stub2.calls[0].content.includes('name="difficulty"')
-    && !stub2.calls[0].content.includes('name="sanLossPreset"')
-    && world.triggerCalls.length >= 1 && world2.triggerCalls.length === 1);
+  check("B20 SAN 右键同样拒绝（不造消息）", out2?.error === "unsupported-gesture"
+    && stub2.calls.length === 0 && world2.triggerCalls.length === 0);
 }
 {
   const world = makeWorld();
@@ -629,163 +645,56 @@ const baseSan = {
 }
 
 // ===========================================================================
-// D. Joining an open card (checkNewMsg is the single implementation)
+// D. Retired card types: no open-card join/scan; trigger/normalise reject
 // ===========================================================================
-const openOp = (id, extra = {}) => makeMessage({ id, cardType: "OP", state: "open", chatCard: [{ particId: "a" }, { particId: "b" }], ...extra });
-const openGr = (id, initiator, extra = {}) => makeMessage({ id, cardType: "GR", state: "open", initiator, ...extra });
 {
-  const world = makeWorld({ messages: [
-    makeMessage({ id: "closed-op", cardType: "OP", state: "closed" }),
-    openOp("open-op"),
-  ] });
-  const out = await BRPCheck.checkFromGesture(baseSkill, { modifiers: { button: 2, shiftKey: true } });
-  check("D1 找到打开的同型 OP 卡并带 joinMessageId", out?.params.joinMessageId === "open-op"
-    && world.triggerCalls[0].joinMessageId === "open-op" && out.autoResolve === true);
+  for (const cardType of ["OP", "GR", "CO"]) {
+    makeWorld({ messages: [makeMessage({ id: `open-${cardType}`, cardType, state: "open" })] });
+    const id = await BRPCheck.checkNewMsg({ cardType, chatCard: [{ particId: "a1" }] });
+    check(`D-retired-${cardType} checkNewMsg 不扫描旧卡型`, id === false);
+  }
 }
 {
-  const world = makeWorld({ messages: [
-    openGr("other-gr", "someone-else"),
-    openGr("my-gr", "a1"),
-  ] });
-  const out = await BRPCheck.checkFromGesture(baseSkill, { modifiers: { button: 2, altKey: true, shiftKey: true } });
-  check("D2 GR 只匹配同发起人并带 joinMessageId", out?.params.joinMessageId === "my-gr"
-    && world.triggerCalls.length === 1);
-  check("D3 GR 永不自动结算", out?.autoResolve === false);
+  const world = makeWorld({ isGM: true });
+  for (const cardType of ["OP", "GR", "CO"]) {
+    const triggerOut = await BRPCheck._trigger({ rollType: "SK", cardType, actorId: "a1", skillId: "s1", actor: makeActor() });
+    check(`D-trigger-${cardType} _trigger 拒绝`, triggerOut?.error === "unsupported-card-type"
+      && world.triggerCalls.length === 0 && world.created.length === 0);
+    const normalised = await BRPCheck.normaliseRequest({ rollType: "SK", cardType, actorId: "a1", skillId: "s1", actor: makeActor() });
+    check(`D-normalise-${cardType} normaliseRequest 拒绝`, normalised?.error === "unsupported-card-type");
+  }
 }
 {
-  makeWorld({ messages: [openGr("other-gr", "someone-else")] });
-  const out = await BRPCheck.checkFromGesture(baseSkill, { modifiers: { button: 2, altKey: true, shiftKey: true } });
-  check("D4 GR 发起人不匹配则不加入（开新卡）", out?.kind === "roll"
-    && !("joinMessageId" in out.params) && out.autoResolve === false);
-}
-{
-  const stale = makeMessage({ id: "stale-op", cardType: "OP", timestamp: Date.now() - 25 * 60 * 60 * 1000 });
-  const world = makeWorld({ messages: [stale] });
-  const out = await BRPCheck.checkFromGesture(baseSkill, { modifiers: { button: 2, shiftKey: true } });
-  check("D5 第一张未关闭卡超过 24 小时：标记关闭且不加入", out?.kind === "roll"
-    && !("joinMessageId" in out.params) && stale.flags.brp.state === "closed"
-    && stale.closed === true && out.autoResolve === false);
-}
-{
-  const stale = makeMessage({ id: "stale-op", cardType: "OP", timestamp: Date.now() - 25 * 60 * 60 * 1000 });
-  const fresh = openOp("fresh-op", { timestamp: Date.now() - 60 * 60 * 1000 });
-  makeWorld({ messages: [stale, fresh] });
-  const out = await BRPCheck.checkFromGesture(baseSkill, { modifiers: { button: 2, shiftKey: true } });
-  check("D6 过期卡在前、新鲜卡在后仍不加入（只看第一张）", out?.kind === "roll"
-    && !("joinMessageId" in out.params) && stale.closed === true && fresh.closed === false);
-}
-{
-  const fresh = openOp("fresh-op", { timestamp: Date.now() - 2 * 60 * 60 * 1000 });
-  makeWorld({ messages: [fresh] });
-  const out = await BRPCheck.checkFromGesture(baseSkill, { modifiers: { button: 2, shiftKey: true } });
-  check("D7 24 小时内的未关闭卡照常加入", out?.params.joinMessageId === "fresh-op");
-}
-{
-  const noTime = makeMessage({ id: "no-time-op", cardType: "OP", timestamp: undefined });
-  makeWorld({ messages: [noTime] });
-  const out = await BRPCheck.checkFromGesture(baseSkill, { modifiers: { button: 2, shiftKey: true } });
-  check("D8 缺失时间戳按未过期处理", out?.params.joinMessageId === "no-time-op");
-}
-{
-  makeWorld({ messages: [openOp("open-op")] });
-  const out = await BRPCheck.checkFromGesture(baseSkill, { modifiers: { shiftKey: true, button: 0 } });
-  check("D9 非 OP/GR 不携带 joinMessageId 键且不自动结算", out?.kind === "roll"
-    && !("joinMessageId" in out.params) && out.autoResolve === false);
-}
-{
-  makeWorld({ messages: [openOp("op-a"), openOp("op-b")] });
-  const out = await BRPCheck.checkFromGesture(baseSkill, { modifiers: { button: 2, shiftKey: true } });
-  check("D10 两张未关闭 OP 并存：加入第一张（非最近）且不自动结算", out?.params.joinMessageId === "op-a"
-    && out.autoResolve === false);
-}
-{
-  makeWorld({ messages: [openOp("only-op")] });
-  const out = await BRPCheck.checkFromGesture(baseSkill, { modifiers: { button: 2, shiftKey: true } });
-  check("D11 场上只有一张未关闭 OP：加入后标记自动结算", out?.params.joinMessageId === "only-op"
-    && out.autoResolve === true);
-}
-{
-  makeWorld({ messages: [] });
-  const out = await BRPCheck.checkFromGesture(baseSkill, { modifiers: { button: 2, shiftKey: true } });
-  check("D12 没有可加入的卡（开新卡）不自动结算", out?.kind === "roll"
-    && !("joinMessageId" in out.params) && out.autoResolve === false);
-}
-{
-  makeWorld({ messages: [openGr("my-gr", "a1")] });
-  const out = await BRPCheck.checkFromGesture(baseSkill, { modifiers: { button: 2, altKey: true, shiftKey: true } });
-  check("D13 联合卡存在且同发起人仍不自动结算", out?.params.joinMessageId === "my-gr"
-    && out.autoResolve === false);
-}
-{
-  makeWorld({ messages: [makeMessage({ id: "open-co", cardType: "CO", state: "open" })] });
-  const id = await BRPCheck.checkNewMsg({ cardType: "CO", chatCard: [{ particId: "a1" }] });
-  check("D14 checkNewMsg 共享扫描仍支持 CO 等其它卡型", id === "open-co");
+  const world = makeWorld();
+  const stub = dialogStub();
+  const out = await BRPCheck.checkFromGesture({
+    ...baseSkill, extraParams: { joinMessageId: "old-op", cardType: "OP" },
+  }, { modifiers: { shiftKey: true, button: 0 }, dialogApi: stub.api });
+  check("D-extraParams 携带旧 cardType 也不得落成 OP", out?.kind === "roll"
+    && out.params.cardType === "NO" && out.params.cardType !== "OP"
+    && world.triggerCalls.every((call) => call.cardType === "NO"));
 }
 
 // ===========================================================================
-// E. Auto-resolve after the second participant joins
+// E. CB cover reroll contract preserved; legacy OP reroll rejected
 // ===========================================================================
 {
-  const card = openOp("only-op", { chatCard: [{ particId: "a" }, { particId: "b" }] });
-  const world = makeWorld({ messages: [card] });
-  const out = await BRPCheck.checkFromGesture(baseSkill, { modifiers: { button: 2, shiftKey: true } });
-  check("E1 第二方加入后调用系统 cocResolve（不带伤害应用）", out?.result === "only-op"
-    && world.resolveCalls.length === 1
-    && world.resolveCalls[0].messageId === "only-op"
-    && world.resolveCalls[0].applyDamage === false);
-}
-{
-  const card = openOp("op-a", { chatCard: [{ particId: "a" }, { particId: "b" }] });
-  const other = openOp("op-b", { chatCard: [{ particId: "c" }] });
-  const world = makeWorld({ messages: [card, other] });
-  await BRPCheck.checkFromGesture(baseSkill, { modifiers: { button: 2, shiftKey: true } });
-  check("E2 两张对抗卡并存时不自动结算", world.resolveCalls.length === 0);
-}
-{
-  const world = makeWorld({ messages: [] });
-  await BRPCheck.checkFromGesture(baseSkill, { modifiers: { button: 2, shiftKey: true } });
-  check("E3 新建卡而不是加入时不自动结算", world.resolveCalls.length === 0);
-}
-{
-  const card = openGr("my-gr", "a1", { chatCard: [{ particId: "a" }, { particId: "b" }] });
-  const world = makeWorld({ messages: [card] });
-  await BRPCheck.checkFromGesture(baseSkill, { modifiers: { button: 2, altKey: true, shiftKey: true } });
-  check("E4 联合卡即使两人到齐也不自动结算", world.resolveCalls.length === 0);
-}
-{
-  const card = openOp("delayed-op", { chatCard: [{ particId: "a" }] });
-  const world = makeWorld({ messages: [card] });
-  setTimeout(() => { card.flags.brp.chatCard.push({ particId: "b" }); }, 250);
-  await BRPCheck.checkFromGesture(baseSkill, { modifiers: { button: 2, shiftKey: true } });
-  check("E5 第二行延迟同步到位后仍自动结算", world.resolveCalls.length === 1
-    && world.resolveCalls[0].messageId === "delayed-op"
-    && world.resolveCalls[0].applyDamage === false);
-}
-{
-  const card = openOp("never-op", { chatCard: [{ particId: "a" }] });
-  const world = makeWorld({ messages: [card] });
-  const started = Date.now();
-  await BRPCheck.checkFromGesture(baseSkill, { modifiers: { button: 2, shiftKey: true } });
-  const elapsed = Date.now() - started;
-  check("E6 第二行一直不到：轮询后放弃自动结算，留给守密人", world.resolveCalls.length === 0
-    && elapsed >= 1000, { elapsed });
-}
-{
-  const card = openOp("closed-op", { chatCard: [{ particId: "a" }] });
-  const world = makeWorld({ messages: [card] });
-  setTimeout(() => { card.flags.brp.state = "closed"; }, 100);
-  await BRPCheck.checkFromGesture(baseSkill, { modifiers: { button: 2, shiftKey: true } });
-  check("E7 卡片在轮询中被关闭时不结算", world.resolveCalls.length === 0);
-}
-{
-  const card = openOp("tie-op", { chatCard: [{ particId: "a" }, { particId: "b" }] });
-  const world = makeWorld({
-    messages: [card],
-    cocResolve: async () => ({ reroll: true, outcome: { reason: "equal-skill" }, mode: "both" }),
+  const cb = makeMessage({
+    id: "cb-cover", cardType: "CB", state: "open", chatCard: [{ particId: "a1" }],
+    extraFlags: { coc: { reroll: { reason: "attacker-penalty-die", mode: "attacker", penaltyDice: 1, defenderForfeitsNextAttack: true } } },
   });
-  await BRPCheck.checkFromGesture(baseSkill, { modifiers: { button: 2, shiftKey: true } });
-  check("E8 平局由 cocResolve 处理，卡保持打开待重掷", world.resolveCalls.length === 1
-    && card.flags.brp.state === "open" && card.flags.brp.coc?.reroll === undefined);
+  const legacy = makeMessage({ id: "old-op", cardType: "OP", state: "open", chatCard: [{ particId: "a1" }, { particId: "a2" }] });
+  makeWorld({ isGM: true, messages: [cb, legacy] });
+  globalThis.game.users.activeGM = { id: "gm" };
+  const cbOut = await BRPCheck.cocReroll({ messageId: "cb-cover" });
+  check("E1 CB 扑掩体 reroll 契约保留", cbOut?.error === "combat-reroll-needs-new-attack"
+    && cbOut.penaltyDice === 1 && cbOut.defenderForfeitsNextAttack === true && cb.updates.length === 0);
+  const opOut = await BRPCheck.cocReroll({ messageId: "old-op" });
+  check("E2 旧 OP reroll 拒绝且不写 flags", opOut?.error === "unsupported-card-type" && legacy.updates.length === 0);
+  const cbClosed = makeMessage({ id: "cb-closed", cardType: "CB", state: "closed" });
+  globalThis.game.messages.get = (id) => [cbClosed].find((message) => message.id === id) ?? null;
+  const closedOut = await BRPCheck.cocReroll({ messageId: "cb-closed" });
+  check("E3 CB 已关闭卡仍返回 card-closed", closedOut?.error === "card-closed");
 }
 
 // ===========================================================================
@@ -1058,20 +967,22 @@ const fakeRoot = ({ gmVisible = [], ownerOnly = [] } = {}) => ({
     },
   });
   const viewTemplates = [
-    "roll-result.html", "roll-opposed.html", "roll-combined.html", "roll-combat.html",
-    "roll-cooperative.html", "roll-damage.html", "roll-armour.html", "roll-declare.html",
-    "quick-combat.html", "roll-request.html",
+    "roll-result.html", "roll-combat.html", "roll-damage.html", "roll-armour.html",
+    "roll-declare.html", "quick-combat.html", "roll-request.html",
   ];
   for (const name of viewTemplates) {
     const input = {
       chatTemplate: `systems/brp/templates/chat/${name}`,
-      cardType: name === "roll-opposed.html" ? "OP" : "NO",
-      rollType: name === "roll-damage.html" ? "DM" : name === "roll-armour.html" ? "AR" : "SK",
+      cardType: name === "roll-combat.html" ? "CB" : "NO",
+      rollType: name === "roll-damage.html" ? "DM"
+        : name === "roll-armour.html" ? "AR"
+          : name === "roll-combat.html" || name === "roll-declare.html" ? "CM"
+            : name === "quick-combat.html" ? "QC" : "SK",
       chatCard: [],
     };
     await BRPCheck.startChat(input);
   }
-  check("H1 10 个重写模板收到 view model", renders.length === viewTemplates.length
+  check("H1 7 个重写模板收到 view model", renders.length === viewTemplates.length
     && renders.every(({ data }) => Array.isArray(data.entries)
       && typeof data.kindKey === "string" && data.kindKey.length > 0
       && typeof data.cardClass === "string" && data.cardClass.startsWith("coc-card")),
@@ -1329,17 +1240,16 @@ const fakeRoot = ({ gmVisible = [], ownerOnly = [] } = {}) => ({
   const world = makeWorld();
   const stub = dialogStub();
   const out = await BRPCheck.checkFromSheetAction(baseSkill, menu, { dialogApi: stub.api });
-  check("J7 contextmenu 右键产出 OP 卡", out?.kind === "roll"
-    && out.params.cardType === "OP" && world.triggerCalls[0]?.cardType === "OP"
-    && stub.calls.length === 1);
+  check("J7 contextmenu 右键拒绝、不弹框不掷骰", out?.error === "unsupported-gesture"
+    && world.triggerCalls.length === 0 && stub.calls.length === 0 && world.created.length === 0);
 }
 {
   const altMenu = { type: "contextmenu", button: 2, shiftKey: false, altKey: true, ctrlKey: false, metaKey: false };
   const world = makeWorld();
   const stub = dialogStub();
   const out = await BRPCheck.checkFromSheetAction(baseSkill, altMenu, { dialogApi: stub.api });
-  check("J8 Alt+右键产出 GR 联合卡", out?.kind === "roll"
-    && out.params.cardType === "GR" && world.triggerCalls[0]?.cardType === "GR");
+  check("J8 Alt+右键同样拒绝", out?.error === "unsupported-gesture"
+    && world.triggerCalls.length === 0 && stub.calls.length === 0);
 }
 {
   const ctrlClick = { type: "click", button: 0, shiftKey: false, altKey: false, ctrlKey: true, metaKey: false };
@@ -1360,18 +1270,54 @@ const fakeRoot = ({ gmVisible = [], ownerOnly = [] } = {}) => ({
 }
 {
   // Sheet wiring: all check handlers route through the sheet entry and the
-  // sheet roots register the contextmenu listener (no direct _trigger left).
+  // native character/NPC/vehicle sheets no longer wire a contextmenu check.
   const character = readFileSync(new URL("../../module/actor/sheets/coc/character.mjs", import.meta.url), "utf8");
   const npc = readFileSync(new URL("../../module/actor/sheets/coc/npc.mjs", import.meta.url), "utf8");
+  const vehicle = readFileSync(new URL("../../module/actor/sheets/coc/vehicle.mjs", import.meta.url), "utf8");
   const init = readFileSync(new URL("../../module/hooks/init.mjs", import.meta.url), "utf8");
   const count = (text, needle) => text.split(needle).length - 1;
   check("J11 角色卡/NPC 检定 action 全部接入 checkFromSheetAction，伤害直滚保留",
     !character.includes("BRPCheck._trigger(") && !npc.includes("BRPCheck._trigger(")
     && count(character, "BRPCheck.checkFromSheetAction(") === 6
     && count(npc, "BRPCheck.checkFromSheetAction(") === 6
-    && character.includes("addEventListener('contextmenu'")
-    && npc.includes("addEventListener('contextmenu'")
+    && !character.includes("contextmenu") && !npc.includes("contextmenu")
+    && vehicle.includes("extends CocNpcSheet") && !vehicle.includes("contextmenu")
     && init.includes("checkFromSheetAction:"));
+}
+
+{
+  const rollTypeSource = readFileSync(new URL("../../module/apps/rollType.mjs", import.meta.url), "utf8");
+  const itemSource = readFileSync(new URL("../../module/item/item.mjs", import.meta.url), "utf8");
+  const retiredMapping = /cardType\s*=\s*['"](?:OP|GR|CO)['"]/;
+  check("J12 旧入口源码不再产生 OP/GR/CO 映射，特征 RE/PP 保留",
+    !retiredMapping.test(rollTypeSource) && !retiredMapping.test(itemSource)
+    && rollTypeSource.includes("cardType = 'RE'") && rollTypeSource.includes("cardType = 'PP'"));
+  const { BRPRollType } = await import("../../module/apps/rollType.mjs");
+  const prevTrigger = BRPCheck._trigger;
+  const calls = [];
+  BRPCheck._trigger = async (opts) => { calls.push(opts); return "ok"; };
+  try {
+    makeWorld();
+    const evt = {
+      shiftKey: false, altKey: true, ctrlKey: true,
+      target: { closest: () => ({ dataset: { itemId: "s1", skillId: "sk1" } }) },
+    };
+    const actor = makeActor();
+    await BRPRollType._onSkillRoll(evt, {}, actor);
+    await BRPRollType._onStatRoll({ ...evt, altKey: false, ctrlKey: true }, {}, actor);
+    await BRPRollType._onStatRoll({ ...evt, altKey: true, ctrlKey: false }, {}, actor);
+    await BRPRollType._onPassionRoll(evt, {}, actor);
+    await BRPRollType._onReputationRoll(evt, {}, actor);
+    await BRPRollType._onPersTraitRoll(evt, { opp: "false" }, actor);
+  } finally {
+    BRPCheck._trigger = prevTrigger;
+  }
+  check("J13 旧快捷键下技能/激情/名誉/特质落 NO，特征仍走 RE/PP",
+    calls[0]?.rollType === "SK" && calls[0]?.cardType === "NO"
+    && calls[1]?.rollType === "CH" && calls[1]?.cardType === "RE"
+    && calls[2]?.rollType === "CH" && calls[2]?.cardType === "PP" && calls[2]?.characteristic === "pow"
+    && calls[3]?.cardType === "NO" && calls[4]?.cardType === "NO" && calls[5]?.cardType === "NO",
+    calls.map((call) => ({ rollType: call.rollType, cardType: call.cardType, characteristic: call.characteristic })));
 }
 
 // ===========================================================================
@@ -1407,6 +1353,49 @@ const fakeRoot = ({ gmVisible = [], ownerOnly = [] } = {}) => ({
     sanLossOnlyHtml.includes("≤ 55%")
     && !sanLossOnlyHtml.includes("<legend>配置</legend>")
     && sanLossOnlyHtml.includes("<legend>理智损失</legend>"));
+}
+
+// ===========================================================================
+// L. Legacy OP message freeze: cocResolve and chat buttons no-op
+// ===========================================================================
+{
+  const legacy = makeMessage({
+    id: "legacy-op", cardType: "OP", state: "open",
+    chatCard: [
+      { particId: "a1", targetScore: 60, rawScore: 60, band: "regular", bandRank: 2, rollVal: 20, taskSuccess: true },
+      { particId: "a2", targetScore: 50, rawScore: 50, band: "regular", bandRank: 2, rollVal: 30, taskSuccess: true },
+    ],
+  });
+  const actor = makeActor({ id: "a2", system: { attribs: { hp: { value: 10, max: 10 } } } });
+  const renders = [];
+  const world = makeWorld({
+    isGM: true, actors: [actor], messages: [legacy],
+    renderTemplate: async (template) => { renders.push(template); return "<div></div>"; },
+  });
+  globalThis.game.users.activeGM = { id: "gm" };
+  const resolved = await BRPCheck.cocResolve({ messageId: "legacy-op" });
+  check("L1 旧 OP cocResolve 返回 unsupported 且不写 flags/不扣伤害",
+    resolved?.error === "unsupported-card-type" && legacy.updates.length === 0
+    && legacy.flags.brp.state === "open" && actor.system.attribs.hp.value === 10 && renders.length === 0);
+
+  for (const cardType of ["OP", "GR", "CO"]) {
+    const oldCard = makeMessage({
+      id: `legacy-${cardType}`, cardType, state: "open",
+      chatCard: [{ particId: "a1", targetScore: 50, band: "regular", bandRank: 2, rollVal: 20 }],
+    });
+    const modalWorld = makeWorld({ isGM: true, messages: [oldCard], renderTemplate: async () => { renders.push("rerender"); return ""; } });
+    globalThis.game.users.activeGM = { id: "gm" };
+    for (const presetType of ["resolve-op-card", "resolve-gr-card", "resolve-co-card", "close-card", "remove-gr-roll", "resolve-cb-card"]) {
+      let threw = false;
+      let out;
+      try {
+        out = await BRPCheck.handleChatButton({ presetType, targetChatId: `legacy-${cardType}`, origin: "gm", originGM: true, dataset: { rank: "0" } });
+      } catch { threw = true; }
+      check(`L2 旧 ${cardType} 按钮 ${presetType} no-op`, !threw
+        && out?.error === "unsupported-card-type" && oldCard.updates.length === 0
+        && renders.length === 0 && modalWorld.warns.length >= 1);
+    }
+  }
 }
 
 // ===========================================================================

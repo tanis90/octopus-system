@@ -1,5 +1,4 @@
 import { BRPactorDetails } from './actorDetails.mjs'
-import { OPCard } from "../cards/opposed-card.mjs"
 import { BRPUtilities } from './utilities.mjs'
 import { Rules } from '../rules/index.mjs'
 import {

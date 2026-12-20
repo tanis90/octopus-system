@@ -1,5 +1,5 @@
 import { BRPCheck } from "../apps/check.mjs"
-import { OPCard } from "./opposed-card.mjs"
+import { showDiceRoll } from "./chat-dice.mjs"
 
 export class CBCard {
 
@@ -46,7 +46,7 @@ export class CBCard {
       i.resultLabel = game.i18n.localize('BRP.resultLevel.' + i.resultLevel)
       i.origResLabel = game.i18n.localize('BRP.resultLevel.' + i.origResLevel)
       newchatCards.push(i)
-      await OPCard.showDiceRoll(i)
+      await showDiceRoll(i)
     }
 
     await targetMsg.update({

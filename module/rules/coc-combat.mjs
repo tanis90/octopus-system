@@ -1,4 +1,4 @@
-// Pure CoC 7e combat rules: weapon profiles, damage tiers, opposed combat and
+// Pure CoC 7e combat rules: weapon profiles, damage tiers, close combat and
 // the situational modifiers that have an official public source.
 // No Foundry, no Roll, no game.* - the runtime layer passes plain data in.
 //
@@ -285,7 +285,7 @@ export function attackTarget({ skillTotal = 0, diceMod = 0, requiredBand = 'regu
 export const BAND_RANK = Object.freeze({ fumble: 0, fail: 1, regular: 2, hard: 3, extreme: 4, critical: 4 })
 
 // Order of success bands. Critical is ranked with extreme (official pages never
-// place critical in the opposed ladder; 01 still is the best roll).
+// place critical in the close-combat ladder; 01 still is the best roll).
 export function bandRank(band) {
   return BAND_RANK[String(band)] ?? BAND_RANK.fail
 }
@@ -296,33 +296,6 @@ const sideOf = (side) => ({
   skill: num(side?.skill ?? side?.skillValue ?? side?.targetScore),
   rollVal: side?.rollVal === undefined ? null : num(side.rollVal),
 })
-
-// Opposed skill roll (official): higher success band wins; on a draw the higher
-// skill value wins; if the skill values are equal the rules require both sides
-// to roll again (lower roll wins) - this returns `reroll` instead of inventing
-// a winner from the dice already on the table.
-export function compareOpposed(attacker, defender) {
-  const a = sideOf(attacker)
-  const d = sideOf(defender)
-  if (a.rank > d.rank) { return { winner: 'attacker', reroll: false, reason: 'band' } }
-  if (d.rank > a.rank) { return { winner: 'defender', reroll: false, reason: 'band' } }
-  if (a.skill > d.skill) { return { winner: 'attacker', reroll: false, reason: 'skill' } }
-  if (d.skill > a.skill) { return { winner: 'defender', reroll: false, reason: 'skill' } }
-  return { winner: null, reroll: true, reason: 'equal-skill' }
-}
-
-// Re-roll of a tied opposed check: the lower d100 wins. Equal rolls go to
-// another re-roll rather than to a side of the table.
-export function compareOpposedReroll(attacker, defender) {
-  const a = sideOf(attacker)
-  const d = sideOf(defender)
-  if (a.rollVal === null || d.rollVal === null) {
-    throw new Error('compareOpposedReroll needs both roll values')
-  }
-  if (a.rollVal < d.rollVal) { return { winner: 'attacker', reroll: false, reason: 'lower-roll' } }
-  if (d.rollVal < a.rollVal) { return { winner: 'defender', reroll: false, reason: 'lower-roll' } }
-  return { winner: null, reroll: true, reason: 'equal-roll' }
-}
 
 // Close combat. `choice` is what the defender declared:
 //   'dodge'     - the attacker must achieve a strictly higher band; a tie goes
@@ -453,8 +426,6 @@ export const CoCCombatRules = Object.freeze({
   attackTarget,
   bandRank,
   BAND_RANK,
-  compareOpposed,
-  compareOpposedReroll,
   resolveCloseCombat,
   attackModifiers,
   skillRefFromBrpid,
