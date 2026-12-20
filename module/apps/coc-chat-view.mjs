@@ -419,6 +419,31 @@ function entryCommon(entry, index) {
   };
 }
 
+const STAT_CODE_LABELS = Object.freeze({
+  str: Object.freeze(["BRP.StatsStr", "力量"]),
+  con: Object.freeze(["BRP.StatsCon", "体质"]),
+  siz: Object.freeze(["BRP.StatsSiz", "体型"]),
+  dex: Object.freeze(["BRP.StatsDex", "敏捷"]),
+  app: Object.freeze(["BRP.StatsCha", "外貌"]),
+  cha: Object.freeze(["BRP.StatsCha", "外貌"]),
+  int: Object.freeze(["BRP.StatsInt", "智力"]),
+  pow: Object.freeze(["BRP.StatsPow", "意志"]),
+  edu: Object.freeze(["BRP.StatsEdu", "教育"]),
+});
+
+function localizeCharacteristicCode(rawLabel, entry) {
+  const text = trim(rawLabel);
+  const candidate = text || trim(entry?.characteristic);
+  if (!candidate) return text;
+  const hit = STAT_CODE_LABELS[candidate.toLowerCase()];
+  if (!hit) return text;
+  try {
+    const localized = globalThis.game?.i18n?.localize?.(hit[0]);
+    if (typeof localized === "string" && localized.trim() !== "" && localized !== hit[0]) return localized;
+  } catch { /* 无 game 环境回退中文 */ }
+  return hit[1];
+}
+
 function buildSealEntryView(entry, index, data, meta) {
   const common = entryCommon(entry, index);
   const target = finite(entry?.targetScore);
@@ -426,8 +451,9 @@ function buildSealEntryView(entry, index, data, meta) {
   const achieved = achievedBand(entry);
   const bandNorm = normalizeBand(entry?.band);
   const showBands = target !== null && (required !== null || bandNorm !== null || achieved !== null);
-  const label = trim(entry?.label);
   const entryRollType = upper(entry?.rollType || data.rollType || meta.rollType);
+  const rawLabel = trim(entry?.label);
+  const label = entryRollType === "CH" ? localizeCharacteristicCode(rawLabel, entry) : rawLabel;
   const san = entryRollType === "SN" ? buildSanView(entry) : null;
   const chips = buildStatusChipsView(entry);
   return {
@@ -698,7 +724,9 @@ function buildGroupEntriesView(entries, ctx) {
     const bandNorm = normalizeBand(entry?.band);
     const showBands = target !== null
       && (required !== null || (showResult && (bandNorm !== null || achieved !== null)));
-    const label = trim(entry?.label);
+    const rawLabel = trim(entry?.label);
+    const entryRollType = upper(entry?.rollType || data?.rollType);
+    const label = entryRollType === "CH" ? localizeCharacteristicCode(rawLabel, entry) : rawLabel;
     const damageChip = showResult ? buildDamageChipView(entry) : null;
     const wounds = showResult ? buildWoundChipsView(entry) : [];
     return {

@@ -1,117 +1,519 @@
 /* ==========================================================================
-   CoC 检定手势对话框（module/apps/check.mjs renderGestureDialogHTML）
-   规则：与聊天卡同一纸墨体系 —— 2px 墨线框、衬线标签、等宽数字、方角；
-        选择器收在 .coc-check-dialog 内，避免命中 Foundry 对话框与角色卡既有样式。
-   颜色 / 字号消费 --av-* token，并带 ui-tokens.css :root 的纸墨回退值。
+   CoC 检定手势对话框 —— 纸墨三段式（module/apps/check.mjs renderGestureDialogHTML）
+   结构：
+     1. 纸深色窗头：双骰图标 + 粗衬线标题 + 竖线角色名 + 24×24 方框关闭钮
+     2. 白化纸表盘：十面体风筝切面 SVG + 叠压 d100 墨签 + 左下实时阈值（≤ 60% · +1 奖）
+     3. 破线嵌字 fieldset：配置（难度 / 奖励骰 / 惩罚骰右置分段）+ 独立理智损失框
+     4. 通栏连体决策栏：取消（1/3）| 检定（2/3 墨底主位）
+   颜色 / 字号全部消费 --av-* token 并附 :root 纸墨回退值；月之暗面由 token 自动翻转。
    ========================================================================== */
+
+.coc-check-window,
+.window-app.coc-check-window {
+  border: var(--av-line, 2px) solid var(--av-border, #16130f) !important;
+  border-radius: var(--av-radius, 0) !important;
+  background: var(--av-bg-panel, #f2ede1) !important;
+  background-image: none !important;
+  box-shadow: none !important;
+  color: var(--av-text, #16130f) !important;
+  font-family: var(--av-font, Georgia, "Noto Serif SC", "Source Han Serif SC", "Songti SC", "SimSun", "Microsoft YaHei", serif) !important;
+}
+
+.coc-check-window *,
+.coc-check-window *::before,
+.coc-check-window *::after {
+  box-sizing: border-box;
+}
+
+/* ---- 1. 纸深色窗头 ------------------------------------------------------- */
+.window-app.coc-check-window > .window-header {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 8px !important;
+  min-height: 38px !important;
+  margin: 0 !important;
+  padding: 7px 10px !important;
+  background: var(--av-bg-deep, #eae3d0) !important;
+  background-image: none !important;
+  border-bottom: var(--av-line, 2px) solid var(--av-border, #16130f) !important;
+}
+
+.window-app.coc-check-window > .window-header .window-icon {
+  display: none !important;
+}
+
+.window-app.coc-check-window > .window-header .coc-check-header-icon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  color: var(--av-text, #16130f);
+}
+
+.window-app.coc-check-window > .window-header .window-title {
+  flex: 0 1 auto !important;
+  position: static !important;
+  inset: auto !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  color: var(--av-text, #16130f) !important;
+  font-family: var(--av-font-display, Georgia, "Noto Serif SC", "Source Han Serif SC", "Songti SC", "SimSun", "Microsoft YaHei", serif) !important;
+  font-size: var(--av-fs-lg, 15px) !important;
+  font-weight: 900 !important;
+  line-height: 1.2 !important;
+  letter-spacing: 0.01em;
+  text-align: left !important;
+  text-shadow: none !important;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.window-app.coc-check-window > .window-header .coc-check-header-actor {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin: 0 !important;
+  padding-left: 8px !important;
+  border-left: 1px solid color-mix(in srgb, var(--av-ink, #16130f) 24%, transparent) !important;
+  color: var(--av-text-dim, #57503f) !important;
+  font-family: var(--av-font, Georgia, "Noto Serif SC", "Source Han Serif SC", "Songti SC", "SimSun", "Microsoft YaHei", serif) !important;
+  font-size: var(--av-fs-xs, 12px) !important;
+  font-weight: 400 !important;
+  line-height: 1.2 !important;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.window-app.coc-check-window > .window-header .window-controls {
+  margin-left: auto !important;
+}
+
+.window-app.coc-check-window > .window-header .control-close {
+  flex: none !important;
+  width: 24px !important;
+  height: 24px !important;
+  min-width: 24px !important;
+  min-height: 24px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  display: inline-grid !important;
+  place-items: center !important;
+  border: var(--av-line, 2px) solid var(--av-border, #16130f) !important;
+  border-radius: var(--av-radius, 0) !important;
+  background: var(--av-bg-raised, #faf7ee) !important;
+  color: var(--av-text, #16130f) !important;
+  font-size: var(--av-fs-xs, 12px) !important;
+  box-shadow: none !important;
+  cursor: pointer !important;
+}
+
+.window-app.coc-check-window > .window-header .control-close:hover,
+.window-app.coc-check-window > .window-header .control-close:focus-visible {
+  background: var(--av-invert-bg, #16130f) !important;
+  color: var(--av-invert-fg, #f2ede1) !important;
+}
+
+/* ---- 窗体内胆与表单骨架 -------------------------------------------------- */
+.window-app.coc-check-window > .window-content,
+.window-app.coc-check-window > .window-content.dialog-v2-content {
+  padding: 14px 16px 16px !important;
+  background: var(--av-bg-panel, #f2ede1) !important;
+  background-image: none !important;
+  color: var(--av-text, #16130f) !important;
+  overflow-y: auto !important;
+}
+
+.window-app.coc-check-window .window-content > form.dialog-form {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 12px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+.window-app.coc-check-window .window-content .dialog-content {
+  padding: 0 !important;
+  margin: 0 !important;
+  overflow: visible !important;
+}
+
 .coc-check-dialog {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 4px 2px;
-  background: var(--av-bg-raised, #faf7ee);
+  gap: 12px;
+  padding: 0;
+  background: transparent;
   color: var(--av-text, #16130f);
   font-family: var(--av-font, Georgia, "Noto Serif SC", "Source Han Serif SC", "Songti SC", "SimSun", "Microsoft YaHei", serif);
   font-size: var(--av-fs-sm, 13px);
   line-height: 1.4;
 }
 
-.coc-check-window {
-  border: var(--av-line, 2px) solid var(--av-border, #16130f);
-  border-radius: var(--av-radius, 0);
-  background: var(--av-bg-raised, #faf7ee);
-  color: var(--av-text, #16130f);
+/* 无障碍摘要与原生同步控件：屏幕阅读器与表单收集可读，视觉不重复渲染 */
+.coc-check-summary,
+.coc-check-sr,
+.coc-check-native-select {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  overflow: hidden !important;
+  clip-path: inset(50%) !important;
+  white-space: nowrap !important;
 }
 
-.coc-check-summary {
+/* ---- 2. 白化纸主表盘 ----------------------------------------------------- */
+.coc-check-hero {
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 6px;
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--av-border, #16130f);
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 12px 10px;
+  background: var(--av-bg-raised, #faf7ee);
+  border: var(--av-line, 2px) solid var(--av-border, #16130f);
 }
 
-.coc-check-actor {
-  color: var(--av-text-dim, #57503f);
-  font-size: var(--av-fs-xs, 12px);
+.coc-check-dice-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
 }
 
-.coc-check-label {
-  color: var(--av-text, #16130f);
-  font-family: var(--av-font-display, Georgia, "Noto Serif SC", "Source Han Serif SC", "Songti SC", "SimSun", "Microsoft YaHei", serif);
-  font-size: var(--av-fs-md, 14px);
-  font-weight: 700;
+.coc-check-die {
+  display: block;
 }
 
-.coc-check-target {
-  margin-left: auto;
-  color: var(--av-text-dim, #57503f);
+.coc-check-die-fill {
+  fill: color-mix(in srgb, var(--av-ink, #16130f) 32%, var(--av-bg-raised, #faf7ee));
+}
+
+.coc-check-die-edges * {
+  fill: none;
+  stroke: var(--av-bg-raised, #faf7ee);
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+}
+
+.coc-check-die-badge {
+  position: relative;
+  z-index: 1;
+  margin-top: -11px;
+  padding: 2px 8px;
+  border: 1.5px solid var(--av-bg-raised, #faf7ee);
+  background: var(--av-invert-bg, #16130f);
+  color: var(--av-invert-fg, #f2ede1);
   font-family: var(--av-font-num, "Roboto Mono", "Noto Sans Mono CJK SC", ui-monospace, monospace);
   font-size: var(--av-fs-xs, 12px);
   font-weight: 700;
+  line-height: 1.1;
 }
 
+.coc-check-reading {
+  width: 100%;
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-start;
+  gap: 6px;
+}
+
+.coc-check-threshold {
+  color: var(--av-text, #16130f);
+  font-family: var(--av-font-num, "Roboto Mono", "Noto Sans Mono CJK SC", ui-monospace, monospace);
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: 0.02em;
+}
+
+.coc-check-mod {
+  font-family: var(--av-font-num, "Roboto Mono", "Noto Sans Mono CJK SC", ui-monospace, monospace);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.coc-check-mod[hidden] {
+  display: none !important;
+}
+
+.coc-check-mod.is-bonus {
+  color: var(--av-success, #3f5a3a);
+}
+
+.coc-check-mod.is-penalty {
+  color: var(--av-danger, #7a2e22);
+}
+
+/* ---- 3. 破线嵌字 fieldset：配置 + 理智损失 ------------------------------- */
+.coc-check-cfg,
 .coc-check-fields {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 0;
+  min-width: 0;
+  margin: 0;
+  padding: 4px 12px 10px;
+  background: var(--av-bg-raised, #faf7ee);
+  border: var(--av-line, 2px) solid var(--av-border, #16130f);
+  border-radius: var(--av-radius, 0);
+}
+
+.coc-check-cfg > legend {
+  padding: 0 6px;
+  color: var(--av-text-dim, #57503f);
+  font-family: var(--av-font, Georgia, "Noto Serif SC", "Source Han Serif SC", "Songti SC", "SimSun", "Microsoft YaHei", serif);
+  font-size: var(--av-fs-2xs, 11px);
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  line-height: 1.2;
 }
 
 .coc-check-field {
   display: flex;
-  flex-direction: column;
-  gap: 4px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 0;
   color: var(--av-text, #16130f);
   font-size: var(--av-fs-xs, 12px);
 }
 
-.coc-check-field > span {
+.coc-check-field + .coc-check-field {
+  border-top: 1px solid color-mix(in srgb, var(--av-ink, #16130f) 22%, transparent);
+}
+
+.coc-check-row-label {
+  flex: none;
   color: var(--av-text-dim, #57503f);
   font-size: var(--av-fs-xs, 12px);
-  letter-spacing: 0.02em;
 }
 
-.coc-check-field select,
-.coc-check-field input[type="text"] {
-  width: 100%;
-  box-sizing: border-box;
-  margin: 0;
-  padding: 4px 8px;
+.coc-check-seg {
+  display: inline-grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
   border: var(--av-line, 2px) solid var(--av-border, #16130f);
+  background: var(--av-bg-deep, #eae3d0);
+}
+
+.coc-check-seg > button {
+  appearance: none;
+  min-width: 48px;
+  height: 28px;
+  margin: 0;
+  padding: 0 10px;
+  border: 0;
   border-radius: var(--av-radius, 0);
-  background: var(--av-bg-raised, #faf7ee);
+  background: var(--av-bg-deep, #eae3d0);
   color: var(--av-text, #16130f);
   font-family: var(--av-font, Georgia, "Noto Serif SC", "Source Han Serif SC", "Songti SC", "SimSun", "Microsoft YaHei", serif);
-  font-size: var(--av-fs-sm, 13px);
-  line-height: 1.4;
+  font-size: var(--av-fs-xs, 12px);
+  font-weight: 700;
+  line-height: 1;
   box-shadow: none;
+  cursor: pointer;
 }
 
-.coc-check-field select {
+.coc-check-seg.is-num > button {
+  min-width: 36px;
+  padding: 0 8px;
   font-family: var(--av-font-num, "Roboto Mono", "Noto Sans Mono CJK SC", ui-monospace, monospace);
 }
 
-.coc-check-field select:focus-visible,
-.coc-check-field input[type="text"]:focus-visible {
-  outline: var(--av-line, 2px) solid var(--av-accent, #16130f);
-  outline-offset: -2px;
+.coc-check-seg > button + button {
+  border-left: 1px solid var(--av-border, #16130f);
+}
+
+.coc-check-seg > button:hover {
+  background: color-mix(in srgb, var(--av-ink, #16130f) 16%, var(--av-bg-raised, #faf7ee));
+}
+
+.coc-check-seg > button[aria-pressed="true"] {
+  background: var(--av-invert-bg, #16130f);
+  color: var(--av-invert-fg, #f2ede1);
+}
+
+.coc-check-seg > button:focus-visible,
+.coc-check-chip:focus-visible,
+.coc-check-pair input[type="text"]:focus-visible {
+  outline: var(--av-line, 2px) solid var(--av-border, #16130f);
+  outline-offset: 1px;
+}
+
+/* ---- 独立理智损失框 ------------------------------------------------------ */
+.coc-check-san {
+  padding: 8px 12px 10px;
+  gap: 8px;
 }
 
 .coc-check-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: end;
+  gap: 10px;
+}
+
+.coc-check-loss-col {
   display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.coc-check-pair input[type="text"] {
-  flex: 1 1 0;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
   min-width: 0;
-  font-family: var(--av-font-num, "Roboto Mono", "Noto Sans Mono CJK SC", ui-monospace, monospace);
-  text-align: center;
+  margin: 0;
 }
 
-.coc-check-pair > span {
+.coc-check-loss-cap {
+  color: var(--av-text-dim, #57503f);
+  font-size: var(--av-fs-2xs, 11px);
+  line-height: 1.2;
+}
+
+.coc-check-loss-col.is-fail .coc-check-loss-cap {
+  color: var(--av-danger, #7a2e22);
+}
+
+.coc-check-window .coc-check-pair input[type="text"],
+.coc-check-pair input[type="text"] {
+  width: 100% !important;
+  height: 32px !important;
+  margin: 0 !important;
+  padding: 0 8px !important;
+  border: var(--av-line, 2px) solid var(--av-border, #16130f) !important;
+  border-radius: var(--av-radius, 0) !important;
+  background: var(--av-bg-deep, #eae3d0) !important;
+  color: var(--av-text, #16130f) !important;
+  font-family: var(--av-font-num, "Roboto Mono", "Noto Sans Mono CJK SC", ui-monospace, monospace) !important;
+  font-size: var(--av-fs-md, 14px) !important;
+  font-weight: 700 !important;
+  text-align: center !important;
+  box-shadow: none !important;
+}
+
+.coc-check-loss-slash {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
   color: var(--av-text-dim, #57503f);
   font-family: var(--av-font-num, "Roboto Mono", "Noto Sans Mono CJK SC", ui-monospace, monospace);
+  font-size: var(--av-fs-xl, 16px);
+}
+
+.coc-check-presets {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed color-mix(in srgb, var(--av-ink, #16130f) 22%, transparent);
+}
+
+.coc-check-presets-label {
+  flex: none;
+  color: var(--av-text-dim, #57503f);
+  font-size: var(--av-fs-2xs, 11px);
+}
+
+.coc-check-chips {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(64px, auto));
+  justify-content: end;
+  gap: 4px;
+}
+
+.coc-check-chip {
+  appearance: none;
+  height: 22px;
+  margin: 0;
+  padding: 0 7px;
+  border: 1px solid var(--av-border, #16130f);
+  border-radius: var(--av-radius, 0);
+  background: var(--av-bg-raised, #faf7ee);
+  color: var(--av-text, #16130f);
+  font-family: var(--av-font-num, "Roboto Mono", "Noto Sans Mono CJK SC", ui-monospace, monospace);
+  font-size: var(--av-fs-2xs, 11px);
+  font-weight: 700;
+  line-height: 1;
+  text-align: center;
+  box-shadow: none;
+  cursor: pointer;
+}
+
+.coc-check-chip:hover {
+  background: color-mix(in srgb, var(--av-ink, #16130f) 14%, var(--av-bg-raised, #faf7ee));
+}
+
+.coc-check-chip[aria-pressed="true"] {
+  background: var(--av-invert-bg, #16130f);
+  color: var(--av-invert-fg, #f2ede1);
+}
+
+/* ---- 4. 底部等宽通栏连体决策栏（左 1/3 取消 | 右 2/3 检定） --------------- */
+.window-app.coc-check-window .window-content .dialog-buttons {
+  display: grid !important;
+  grid-template-columns: 1fr 2fr !important;
+  gap: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: var(--av-line, 2px) solid var(--av-border, #16130f) !important;
+  background: var(--av-bg-raised, #faf7ee) !important;
+}
+
+.window-app.coc-check-window .window-content .dialog-buttons .dialog-button {
+  appearance: none !important;
+  width: 100% !important;
+  height: 36px !important;
+  margin: 0 !important;
+  padding: 0 10px !important;
+  border: 0 !important;
+  border-radius: var(--av-radius, 0) !important;
+  background: var(--av-bg-raised, #faf7ee) !important;
+  color: var(--av-text, #16130f) !important;
+  font-family: var(--av-font, Georgia, "Noto Serif SC", "Source Han Serif SC", "Songti SC", "SimSun", "Microsoft YaHei", serif) !important;
+  font-size: var(--av-fs-sm, 13px) !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.04em;
+  line-height: 36px !important;
+  box-shadow: none !important;
+  text-shadow: none !important;
+  cursor: pointer !important;
+}
+
+.window-app.coc-check-window .window-content .dialog-buttons .dialog-button[data-dialog-button="cancel"] {
+  order: 1;
+}
+
+.window-app.coc-check-window .window-content .dialog-buttons .dialog-button[data-dialog-button="ok"],
+.window-app.coc-check-window .window-content .dialog-buttons .dialog-button.default {
+  order: 2;
+  border-left: 1px solid var(--av-border, #16130f) !important;
+  background: var(--av-invert-bg, #16130f) !important;
+  color: var(--av-invert-fg, #f2ede1) !important;
+}
+
+.window-app.coc-check-window .window-content .dialog-buttons .dialog-button[data-dialog-button="cancel"]:hover {
+  background: color-mix(in srgb, var(--av-ink, #16130f) 14%, var(--av-bg-raised, #faf7ee)) !important;
+  color: var(--av-text, #16130f) !important;
+}
+
+.window-app.coc-check-window .window-content .dialog-buttons .dialog-button[data-dialog-button="ok"]:hover,
+.window-app.coc-check-window .window-content .dialog-buttons .dialog-button.default:hover {
+  background: color-mix(in srgb, var(--av-invert-bg, #16130f) 86%, var(--av-bg-raised, #faf7ee)) !important;
+  color: var(--av-invert-fg, #f2ede1) !important;
+}
+
+.window-app.coc-check-window .window-content .dialog-buttons .dialog-button:focus-visible {
+  outline: var(--av-line, 2px) solid var(--av-border, #16130f) !important;
+  outline-offset: -2px !important;
+}
+
+.window-app.coc-check-window .window-content .dialog-buttons .dialog-button.default:focus,
+.window-app.coc-check-window .window-content .dialog-buttons .dialog-button.default:focus-visible {
+  outline: none !important;
 }

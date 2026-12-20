@@ -131,7 +131,7 @@ const NEW_KEYS = {
   "BRP.coc.request.difficulty": ["难度：{band}", "Difficulty: {band}"],
   "BRP.coc.request.bonus": ["奖励骰：{n}", "Bonus dice: {n}"],
   "BRP.coc.request.penalty": ["惩罚骰：{n}", "Penalty dice: {n}"],
-  "BRP.coc.request.sanLoss": ["SAN 损失：{success}/{fail}", "SAN loss: {success}/{fail}"],
+  "BRP.coc.request.sanLoss": ["理智损失：{success}/{fail}", "SAN loss: {success}/{fail}"],
   "BRP.coc.request.roll": ["进行检定", "Roll"],
 };
 

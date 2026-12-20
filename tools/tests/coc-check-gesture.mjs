@@ -498,7 +498,14 @@ const baseSan = {
   const out = await BRPCheck.checkFromGesture({
     actorId: "a1", rollType: "CH", characteristic: "str", targetScore: 60,
   }, { modifiers: { shiftKey: true, button: 0 } });
-  check("B28 缺省 label 按类型派生（CH 特征大写）", out?.params.label === "STR");
+  const outInt = await BRPCheck.checkFromGesture({
+    actorId: "a1", rollType: "CH", characteristic: "int", targetScore: 65,
+  }, { modifiers: { shiftKey: true, button: 0 } });
+  const outApp = await BRPCheck.checkFromGesture({
+    actorId: "a1", rollType: "CH", characteristic: "app", targetScore: 50,
+  }, { modifiers: { shiftKey: true, button: 0 } });
+  check("B28 缺省 label 按类型派生（CH 特征中文本地化：力量/智力/外貌）",
+    out?.params.label === "力量" && outInt?.params.label === "智力" && outApp?.params.label === "外貌");
   const outSn = await BRPCheck.checkFromGesture({ ...baseSan, label: undefined }, { modifiers: { shiftKey: true, button: 0 } });
   check("B29 缺省 label SAN=理智", outSn?.params.label === "理智");
   const outLk = await BRPCheck.checkFromGesture({ actorId: "a1", rollType: "LK", label: undefined, rawScore: 50, targetScore: 50 }, { modifiers: { shiftKey: true, button: 0 } });
@@ -1120,7 +1127,9 @@ const fakeRoot = ({ gmVisible = [], ownerOnly = [] } = {}) => ({
     && html.includes('class="coc-check-actor"')
     && html.includes('class="coc-check-label"')
     && html.includes('class="coc-check-target"')
-    && html.includes('class="coc-check-fields"')
+    && html.includes('class="coc-check-hero"')
+    && html.includes('class="coc-check-die-badge">d100<')
+    && html.includes("coc-check-fields")
     && html.includes('class="coc-check-field"'), html.slice(0, 300));
   check("I2 对话框窗口类名去前端化", config.classes.includes("dialog")
     && config.classes.includes("coc-check-window")
@@ -1186,8 +1195,10 @@ const fakeRoot = ({ gmVisible = [], ownerOnly = [] } = {}) => ({
     && fallbackConfig.content.includes("困难") && fallbackConfig.content.includes("极难")
     && fallbackConfig.content.includes("难度") && fallbackConfig.content.includes("奖励骰")
     && fallbackConfig.content.includes("惩罚骰")
-    && fallbackConfig.window.title === "侦查 · 检定"
-    && fallbackConfig.ok.label === "确定" && fallbackConfig.cancel.label === "取消",
+    && fallbackConfig.content.includes("<legend>配置</legend>")
+    && fallbackConfig.window.title === "侦查 检定"
+    && fallbackConfig.ok.label === "检定" && fallbackConfig.ok.icon === ""
+    && fallbackConfig.cancel.label === "取消" && fallbackConfig.cancel.icon === "",
     { title: fallbackConfig.window.title, ok: fallbackConfig.ok, cancel: fallbackConfig.cancel });
 }
 {
@@ -1361,6 +1372,41 @@ const fakeRoot = ({ gmVisible = [], ownerOnly = [] } = {}) => ({
     && character.includes("addEventListener('contextmenu'")
     && npc.includes("addEventListener('contextmenu'")
     && init.includes("checkFromSheetAction:"));
+}
+
+// ===========================================================================
+// K. DND 经典三段式对话框结构与 SAN 独立理智损失框
+// ===========================================================================
+{
+  makeWorld();
+  delete globalThis.game.i18n;
+  const skillStub = dialogStub(null);
+  await BRPCheck.checkFromGesture(baseSkill, { modifiers: { button: 0 }, dialogApi: skillStub.api });
+  const skillCfg = skillStub.calls[0];
+  check("K1 技能对话框包含 d100 表盘、唯一阈值 ≤ 65%、配置 fieldset 与 render 钩子",
+    skillCfg.content.includes('class="coc-check-hero"')
+    && skillCfg.content.includes("≤ 65%")
+    && skillCfg.content.includes("<legend>配置</legend>")
+    && !skillCfg.content.includes("<legend>理智损失</legend>")
+    && typeof skillCfg.render === "function");
+
+  const sanFullStub = dialogStub(null);
+  await BRPCheck.checkFromGesture(baseSan, { modifiers: { button: 0, altKey: true }, dialogApi: sanFullStub.api });
+  const sanFullHtml = sanFullStub.calls[0].content;
+  check("K2 Alt+SAN 对话框同时拥有独立的配置框与理智损失框（成功扣 / 失败扣 + 常用贴片）",
+    sanFullHtml.includes("≤ 55%")
+    && sanFullHtml.includes("<legend>配置</legend>")
+    && sanFullHtml.includes("<legend>理智损失</legend>")
+    && sanFullHtml.includes("成功扣") && sanFullHtml.includes("失败扣")
+    && sanFullHtml.includes("常用") && sanFullHtml.includes('data-coc-san-chip="1/1D6"'));
+
+  const sanLossOnlyStub = dialogStub(null);
+  await BRPCheck.checkFromGesture(baseSan, { modifiers: { button: 0, altKey: true, shiftKey: true }, dialogApi: sanLossOnlyStub.api });
+  const sanLossOnlyHtml = sanLossOnlyStub.calls[0].content;
+  check("K3 Shift+Alt+SAN lossOnly 对话框省略配置框、保留表盘与独立理智损失框",
+    sanLossOnlyHtml.includes("≤ 55%")
+    && !sanLossOnlyHtml.includes("<legend>配置</legend>")
+    && sanLossOnlyHtml.includes("<legend>理智损失</legend>"));
 }
 
 // ===========================================================================
