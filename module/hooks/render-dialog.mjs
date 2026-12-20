@@ -1,4 +1,10 @@
+import { BRPCheck } from '../apps/check.mjs'
+
 export function listen() {
+  Hooks.on('renderApplicationV2', (app, element) => {
+    BRPCheck.wireGestureDialog?.(element ?? app)
+  })
+
   Hooks.on('renderDialog', (dialog, html) => {
     const form = html.find('form')
     if (form.is('#document-create') && form.find('select').length !== 0) {

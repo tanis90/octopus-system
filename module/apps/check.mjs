@@ -231,10 +231,30 @@ function resolveGestureSanPair(base, actor) {
   return { sanLossSuccess: "1", sanLossFail: "1D6" };
 }
 
+const CHARACTERISTIC_LANG_KEYS = Object.freeze({
+  str: Object.freeze(["BRP.StatsStr", "力量"]),
+  con: Object.freeze(["BRP.StatsCon", "体质"]),
+  siz: Object.freeze(["BRP.StatsSiz", "体型"]),
+  dex: Object.freeze(["BRP.StatsDex", "敏捷"]),
+  app: Object.freeze(["BRP.StatsCha", "外貌"]),
+  cha: Object.freeze(["BRP.StatsCha", "外貌"]),
+  int: Object.freeze(["BRP.StatsInt", "智力"]),
+  pow: Object.freeze(["BRP.StatsPow", "意志"]),
+  edu: Object.freeze(["BRP.StatsEdu", "教育"]),
+});
+
+function characteristicLabel(characteristic) {
+  const raw = characteristic === null || characteristic === undefined ? "" : String(characteristic).trim();
+  if (!raw) return "";
+  const entry = CHARACTERISTIC_LANG_KEYS[raw.toLowerCase()];
+  if (entry) return gestureText(entry[0], entry[1]);
+  return raw.toUpperCase();
+}
+
 function defaultLabel(rollType, characteristic) {
   if (rollType === "SN") return "理智";
   if (rollType === "LK") return "幸运";
-  if (rollType === "CH" && characteristic) return String(characteristic).toUpperCase();
+  if (rollType === "CH" && characteristic) return characteristicLabel(characteristic);
   return "";
 }
 
@@ -248,6 +268,71 @@ function resolveGestureLabel(src, actor) {
     if (typeof name === "string" && name.trim() !== "") return name;
   } catch { /* actor.items 缺席或查询失败时回退原 label */ }
   return label;
+}
+
+function resolveGestureTargetScore(src, actor) {
+  const pickFinite = (value) => {
+    if (value === undefined || value === null || String(value).trim() === "") return null;
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? Math.trunc(parsed) : null;
+  };
+  const explicit = pickFinite(src.targetScore) ?? pickFinite(src.rawScore);
+  if (explicit !== null) return explicit;
+  if (!actor) return src.targetScore;
+  try {
+    if (src.rollType === "SK" && src.skillId) {
+      const item = actor.items?.get?.(src.skillId);
+      if (item) {
+        const direct = pickFinite(item.system?.total);
+        if (direct !== null) return direct;
+        const computed = pickFinite(skillTotal(item.system, {
+          skillcategory: actor.system?.skillcategory ?? null,
+        }));
+        if (computed !== null) return computed;
+      }
+    }
+    if (src.rollType === "CH" && src.characteristic) {
+      const stat = actor.system?.characteristics?.[src.characteristic];
+      const val = pickFinite(stat?.total) ?? pickFinite(stat?.value) ?? pickFinite(stat);
+      if (val !== null) return val;
+    }
+    if (src.rollType === "SN") {
+      const san = pickFinite(actor.system?.attribs?.san?.value);
+      if (san !== null) return san;
+    }
+    if (src.rollType === "LK") {
+      const lck = pickFinite(actor.system?.attribs?.lck?.value);
+      if (lck !== null) return lck;
+    }
+  } catch { /* actor 属性缺席时回退原 targetScore */ }
+  return src.targetScore;
+}
+
+const GESTURE_DIE_SVG = '<svg class="coc-check-die" width="56" height="56" viewBox="0 0 64 64" aria-hidden="true">'
+  + '<polygon class="coc-check-die-fill" points="32,4 58,24 47,58 17,58 6,24"/>'
+  + '<g class="coc-check-die-edges"><polygon points="32,17 46,35 32,53 18,35"/>'
+  + '<path d="M32,4V17M58,24L46,35M47,58L32,53M17,58L32,53M6,24L18,35"/></g></svg>';
+
+const GESTURE_HEADER_ICON_SVG = '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">'
+  + '<rect x="0.8" y="5.3" width="8.4" height="8.4" fill="none" stroke="currentColor" stroke-width="1.6"/>'
+  + '<rect x="6.8" y="1.8" width="8.4" height="8.4" fill="var(--av-bg-deep, #eae3d0)" stroke="currentColor" stroke-width="1.6"/>'
+  + '<g fill="currentColor"><circle cx="9" cy="4" r="0.9"/><circle cx="13" cy="4" r="0.9"/>'
+  + '<circle cx="11" cy="6" r="0.9"/><circle cx="9" cy="8" r="0.9"/><circle cx="13" cy="8" r="0.9"/>'
+  + '<circle cx="3" cy="7.5" r="0.9"/><circle cx="5" cy="11" r="0.9"/></g></svg>';
+
+function computeBandThreshold(baseScore, band) {
+  const n = Number(baseScore);
+  if (!Number.isFinite(n)) return null;
+  const base = Math.trunc(n);
+  if (band === "hard") return Math.floor(base / 2);
+  if (band === "extreme") return Math.floor(base / 5);
+  return base;
+}
+
+function formatNetDiceTag(net, bonusTpl, penaltyTpl) {
+  if (!net) return "";
+  const tpl = net > 0 ? bonusTpl : penaltyTpl;
+  return `\u00b7 ${String(tpl).replaceAll("{count}", String(Math.abs(net)))}`;
 }
 
 function renderGestureDialogHTML(model = {}) {
@@ -272,50 +357,256 @@ function renderGestureDialogHTML(model = {}) {
   });
   const preset = inferSanPreset(pair, defaults.sanLossPreset);
 
+  const actorText = m.actorName !== undefined && m.actorName !== null ? String(m.actorName) : "";
+  const labelText = m.label !== undefined && m.label !== null ? String(m.label) : "";
+  const hasTarget = m.targetScore !== undefined && m.targetScore !== null && String(m.targetScore).trim() !== ""
+    && Number.isFinite(Number(m.targetScore));
+  const baseScore = hasTarget ? Math.trunc(Number(m.targetScore)) : null;
+
   const summaryBits = [];
-  if (m.actorName !== undefined && m.actorName !== null && String(m.actorName) !== "") {
-    summaryBits.push(`<span class="coc-check-actor">${escapeHtml(m.actorName)}</span>`);
+  if (actorText !== "") {
+    summaryBits.push(`<span class="coc-check-actor">${escapeHtml(actorText)}</span>`);
   }
-  if (m.label !== undefined && m.label !== null && String(m.label) !== "") {
-    summaryBits.push(`<span class="coc-check-label">${escapeHtml(m.label)}</span>`);
+  if (labelText !== "") {
+    summaryBits.push(`<span class="coc-check-label">${escapeHtml(labelText)}</span>`);
   }
   if (m.targetScore !== undefined && m.targetScore !== null && String(m.targetScore) !== "") {
     summaryBits.push(`<span class="coc-check-target">${escapeHtml(m.targetScore)}%</span>`);
   }
   const summary = `<div class="coc-check-summary">${summaryBits.join("")}</div>`;
 
-  const parts = [summary];
-  const fields = [];
+  const bonusTpl = gestureText("BRP.coc.dialog.bonusTag", "+{count} 奖");
+  const penaltyTpl = gestureText("BRP.coc.dialog.penaltyTag", "-{count} 惩");
+  const initialThreshold = hasTarget ? computeBandThreshold(baseScore, requiredBand) : null;
+  const netDice = showDifficulty ? (bonusDice - penaltyDice) : 0;
+  const modText = formatNetDiceTag(netDice, bonusTpl, penaltyTpl);
+  const modCls = netDice > 0 ? " is-bonus" : (netDice < 0 ? " is-penalty" : "");
+  const readingHtml = initialThreshold !== null
+    ? `<div class="coc-check-reading">`
+      + `<span class="coc-check-threshold" data-coc-threshold>\u2264 ${escapeHtml(initialThreshold)}%</span>`
+      + `<span class="coc-check-mod${modCls}" data-coc-mod${netDice === 0 ? " hidden" : ""}>${escapeHtml(modText)}</span>`
+      + `</div>`
+    : "";
+  const hero = `<section class="coc-check-hero">`
+    + `<div class="coc-check-dice-stack">${GESTURE_DIE_SVG}<span class="coc-check-die-badge">d100</span></div>`
+    + readingHtml
+    + `</section>`;
+
+  const parts = [summary, hero];
 
   if (showDifficulty) {
-    const difficultyOptions = ["regular", "hard", "extreme"].map((band) => (
+    const bands = ["regular", "hard", "extreme"];
+    const difficultyOptions = bands.map((band) => (
       `<option value="${band}"${band === requiredBand ? " selected" : ""}>${escapeHtml(gestureBandLabel(band))}</option>`
+    )).join("");
+    const difficultyButtons = bands.map((band) => (
+      `<button type="button" data-value="${band}" aria-pressed="${band === requiredBand ? "true" : "false"}">${escapeHtml(gestureBandLabel(band))}</button>`
     )).join("");
     const dieOptions = (selected) => [0, 1, 2].map((n) => (
       `<option value="${n}"${n === selected ? " selected" : ""}>${n}</option>`
     )).join("");
+    const dieButtons = (selected) => [0, 1, 2].map((n) => (
+      `<button type="button" data-value="${n}" aria-pressed="${n === selected ? "true" : "false"}">${n}</button>`
+    )).join("");
+
+    const configLegend = gestureText("BRP.coc.dialog.config", "配置");
     const difficultyLabel = gestureText("BRP.coc.dialog.difficulty", "难度");
     const bonusLabel = gestureText("BRP.coc.dialog.bonusDice", "奖励骰");
     const penaltyLabel = gestureText("BRP.coc.dialog.penaltyDice", "惩罚骰");
-    fields.push(`<label class="coc-check-field"><span>${escapeHtml(difficultyLabel)}</span><select name="difficulty" aria-label="${escapeHtml(difficultyLabel)}">${difficultyOptions}</select></label>`);
-    fields.push(`<label class="coc-check-field"><span>${escapeHtml(bonusLabel)}</span><select name="bonusDice" aria-label="${escapeHtml(bonusLabel)}">${dieOptions(bonusDice)}</select></label>`);
-    fields.push(`<label class="coc-check-field"><span>${escapeHtml(penaltyLabel)}</span><select name="penaltyDice" aria-label="${escapeHtml(penaltyLabel)}">${dieOptions(penaltyDice)}</select></label>`);
+
+    const cfgRows = [
+      `<div class="coc-check-field"><span class="coc-check-row-label">${escapeHtml(difficultyLabel)}</span>`
+        + `<div class="coc-check-seg" role="group" aria-label="${escapeHtml(difficultyLabel)}" data-coc-seg="difficulty">${difficultyButtons}</div>`
+        + `<select name="difficulty" aria-label="${escapeHtml(difficultyLabel)}" class="coc-check-native-select" tabindex="-1">${difficultyOptions}</select></div>`,
+      `<div class="coc-check-field"><span class="coc-check-row-label">${escapeHtml(bonusLabel)}</span>`
+        + `<div class="coc-check-seg is-num" role="group" aria-label="${escapeHtml(bonusLabel)}" data-coc-seg="bonusDice">${dieButtons(bonusDice)}</div>`
+        + `<select name="bonusDice" aria-label="${escapeHtml(bonusLabel)}" class="coc-check-native-select" tabindex="-1">${dieOptions(bonusDice)}</select></div>`,
+      `<div class="coc-check-field"><span class="coc-check-row-label">${escapeHtml(penaltyLabel)}</span>`
+        + `<div class="coc-check-seg is-num" role="group" aria-label="${escapeHtml(penaltyLabel)}" data-coc-seg="penaltyDice">${dieButtons(penaltyDice)}</div>`
+        + `<select name="penaltyDice" aria-label="${escapeHtml(penaltyLabel)}" class="coc-check-native-select" tabindex="-1">${dieOptions(penaltyDice)}</select></div>`,
+    ];
+    parts.push(`<fieldset class="coc-check-cfg coc-check-fields"><legend>${escapeHtml(configLegend)}</legend>${cfgRows.join("")}</fieldset>`);
   }
 
   if (showSanLoss) {
-    const presetOptions = gestureSanPresets().map((value) => (
+    const sanPresets = gestureSanPresets();
+    const presetOptions = sanPresets.map((value) => (
       `<option value="${escapeHtml(value)}"${value === preset ? " selected" : ""}>${escapeHtml(value)}</option>`
     )).concat(`<option value="custom"${preset === "custom" ? " selected" : ""}>${escapeHtml(gestureText("BRP.coc.dialog.custom", "自定义"))}</option>`).join("");
+    const presetChips = sanPresets.map((value) => (
+      `<button type="button" class="coc-check-chip" data-coc-san-chip="${escapeHtml(value)}" aria-pressed="${value === preset ? "true" : "false"}">${escapeHtml(value)}</button>`
+    )).join("");
+
+    const sanLegend = gestureText("BRP.coc.dialog.sanLossLegend", "理智损失");
     const presetLabel = gestureText("BRP.coc.dialog.sanLossPreset", "损失预设");
     const pairLabel = gestureText("BRP.coc.dialog.sanLossPair", "成功 / 失败");
     const successLabel = gestureText("BRP.coc.dialog.sanLossSuccess", "成功损失");
     const failLabel = gestureText("BRP.coc.dialog.sanLossFail", "失败损失");
-    fields.push(`<label class="coc-check-field"><span>${escapeHtml(presetLabel)}</span><select name="sanLossPreset" aria-label="${escapeHtml(presetLabel)}">${presetOptions}</select></label>`);
-    fields.push(`<div class="coc-check-field"><span>${escapeHtml(pairLabel)}</span><div class="coc-check-pair"><input type="text" name="sanLossSuccess" value="${escapeHtml(pair.sanLossSuccess)}" aria-label="${escapeHtml(successLabel)}"><span>/</span><input type="text" name="sanLossFail" value="${escapeHtml(pair.sanLossFail)}" aria-label="${escapeHtml(failLabel)}"></div></div>`);
+    const successShort = gestureText("BRP.coc.dialog.sanLossSuccessShort", "成功扣");
+    const failShort = gestureText("BRP.coc.dialog.sanLossFailShort", "失败扣");
+    const commonLabel = gestureText("BRP.coc.dialog.sanLossCommon", "常用");
+
+    const sanBody = `<span class="coc-check-sr">${escapeHtml(presetLabel)} ${escapeHtml(pairLabel)}</span>`
+      + `<select name="sanLossPreset" aria-label="${escapeHtml(presetLabel)}" class="coc-check-native-select" tabindex="-1">${presetOptions}</select>`
+      + `<div class="coc-check-pair">`
+      + `<label class="coc-check-loss-col"><span class="coc-check-loss-cap">${escapeHtml(successShort)}</span>`
+      + `<input type="text" name="sanLossSuccess" value="${escapeHtml(pair.sanLossSuccess)}" aria-label="${escapeHtml(successLabel)}"></label>`
+      + `<span class="coc-check-loss-slash" aria-hidden="true">/</span>`
+      + `<label class="coc-check-loss-col is-fail"><span class="coc-check-loss-cap">${escapeHtml(failShort)}</span>`
+      + `<input type="text" name="sanLossFail" value="${escapeHtml(pair.sanLossFail)}" aria-label="${escapeHtml(failLabel)}"></label>`
+      + `</div>`
+      + `<div class="coc-check-presets"><span class="coc-check-presets-label">${escapeHtml(commonLabel)}</span>`
+      + `<div class="coc-check-chips" role="group" aria-label="${escapeHtml(presetLabel)}">${presetChips}</div></div>`;
+    parts.push(`<fieldset class="coc-check-cfg coc-check-san"><legend>${escapeHtml(sanLegend)}</legend>${sanBody}</fieldset>`);
   }
 
-  if (fields.length) parts.push(`<div class="coc-check-fields">${fields.join("")}</div>`);
-  return `<div class="coc-check-dialog">${parts.join("")}</div>`;
+  const dataAttrs = [
+    `data-actor-name="${escapeHtml(actorText)}"`,
+    `data-base-score="${baseScore !== null ? escapeHtml(baseScore) : ""}"`,
+    `data-bonus-tpl="${escapeHtml(bonusTpl)}"`,
+    `data-penalty-tpl="${escapeHtml(penaltyTpl)}"`,
+  ].join(" ");
+  return `<div class="coc-check-dialog" ${dataAttrs}>${parts.join("")}</div>`;
+}
+
+function wireGestureDialog(dialog) {
+  const frame = dialog?.element ?? dialog ?? null;
+  if (!frame || typeof frame.querySelector !== "function") return;
+  const root = frame.classList?.contains?.("coc-check-dialog")
+    ? frame
+    : frame.querySelector(".coc-check-dialog");
+  if (!root) return;
+
+  const header = frame.querySelector?.(":scope > .window-header") ?? frame.querySelector?.(".window-header");
+  if (header) {
+    const titleEl = header.querySelector(".window-title");
+    if (titleEl && !header.querySelector(".coc-check-header-icon")) {
+      const iconWrap = header.ownerDocument.createElement("span");
+      iconWrap.className = "coc-check-header-icon";
+      iconWrap.setAttribute("aria-hidden", "true");
+      iconWrap.innerHTML = GESTURE_HEADER_ICON_SVG;
+      titleEl.before(iconWrap);
+    }
+    const actorName = root.getAttribute("data-actor-name") ?? "";
+    if (titleEl && actorName.trim() !== "") {
+      let subEl = header.querySelector(".coc-check-header-actor");
+      if (!subEl) {
+        subEl = header.ownerDocument.createElement("span");
+        subEl.className = "window-subtitle coc-check-header-actor";
+        titleEl.after(subEl);
+      }
+      subEl.textContent = actorName.trim();
+    }
+  }
+
+  if (root.__cocCheckWired) return;
+  root.__cocCheckWired = true;
+
+  const baseRaw = root.getAttribute("data-base-score") ?? "";
+  const hasBase = baseRaw !== "" && Number.isFinite(Number(baseRaw));
+  const baseScore = hasBase ? Math.trunc(Number(baseRaw)) : null;
+  const bonusTpl = root.getAttribute("data-bonus-tpl") || "+{count} 奖";
+  const penaltyTpl = root.getAttribute("data-penalty-tpl") || "-{count} 惩";
+
+  const refreshHero = () => {
+    const thresholdEl = root.querySelector("[data-coc-threshold]");
+    const modEl = root.querySelector("[data-coc-mod]");
+    const diffSel = root.querySelector('select[name="difficulty"]');
+    const bonSel = root.querySelector('select[name="bonusDice"]');
+    const penSel = root.querySelector('select[name="penaltyDice"]');
+    const band = normalizeRequiredBand(diffSel?.value, "regular");
+    if (thresholdEl && baseScore !== null) {
+      const nextThreshold = computeBandThreshold(baseScore, band);
+      if (nextThreshold !== null) thresholdEl.textContent = `\u2264 ${nextThreshold}%`;
+    }
+    if (modEl) {
+      const net = (bonSel || penSel)
+        ? (clampInt(bonSel?.value, 0, 2, 0) - clampInt(penSel?.value, 0, 2, 0))
+        : 0;
+      if (net === 0) {
+        modEl.textContent = "";
+        modEl.classList.remove("is-bonus", "is-penalty");
+        modEl.setAttribute("hidden", "");
+      } else {
+        modEl.textContent = formatNetDiceTag(net, bonusTpl, penaltyTpl);
+        modEl.classList.toggle("is-bonus", net > 0);
+        modEl.classList.toggle("is-penalty", net < 0);
+        modEl.removeAttribute("hidden");
+      }
+    }
+  };
+
+  const syncSegButtons = (fieldName, value) => {
+    const group = root.querySelector(`[data-coc-seg="${fieldName}"]`);
+    if (!group) return;
+    for (const btn of group.querySelectorAll("button[data-value]")) {
+      btn.setAttribute("aria-pressed", btn.getAttribute("data-value") === String(value) ? "true" : "false");
+    }
+  };
+
+  const syncSanChips = () => {
+    const okIn = root.querySelector('input[name="sanLossSuccess"]');
+    const failIn = root.querySelector('input[name="sanLossFail"]');
+    const presetSel = root.querySelector('select[name="sanLossPreset"]');
+    if (!okIn || !failIn) return;
+    const pairText = `${okIn.value.trim()}/${failIn.value.trim()}`;
+    let matched = "";
+    for (const chip of root.querySelectorAll("[data-coc-san-chip]")) {
+      const val = chip.getAttribute("data-coc-san-chip") ?? "";
+      const active = val !== "" && val === pairText;
+      chip.setAttribute("aria-pressed", active ? "true" : "false");
+      if (active) matched = val;
+    }
+    if (presetSel) {
+      presetSel.value = matched || "custom";
+    }
+  };
+
+  root.addEventListener("click", (event) => {
+    const target = event.target && typeof event.target.closest === "function" ? event.target : null;
+    if (!target) return;
+    const segBtn = target.closest("[data-coc-seg] > button[data-value]");
+    if (segBtn && root.contains(segBtn)) {
+      const group = segBtn.parentElement;
+      const fieldName = group?.getAttribute("data-coc-seg");
+      const val = segBtn.getAttribute("data-value");
+      if (fieldName && val !== null) {
+        const sel = root.querySelector(`select[name="${fieldName}"]`);
+        if (sel) sel.value = val;
+        syncSegButtons(fieldName, val);
+        refreshHero();
+      }
+      return;
+    }
+    const chipBtn = target.closest("[data-coc-san-chip]");
+    if (chipBtn && root.contains(chipBtn)) {
+      const presetVal = chipBtn.getAttribute("data-coc-san-chip") ?? "";
+      if (presetVal.includes("/")) {
+        const [ok, bad] = presetVal.split("/");
+        const okIn = root.querySelector('input[name="sanLossSuccess"]');
+        const failIn = root.querySelector('input[name="sanLossFail"]');
+        if (okIn) okIn.value = ok.trim();
+        if (failIn) failIn.value = bad.trim();
+        syncSanChips();
+      }
+    }
+  });
+
+  root.addEventListener("change", (event) => {
+    const el = event.target;
+    const name = el?.getAttribute?.("name");
+    if (name === "difficulty" || name === "bonusDice" || name === "penaltyDice") {
+      syncSegButtons(name, el.value);
+      refreshHero();
+    }
+  });
+
+  root.addEventListener("input", (event) => {
+    const name = event.target?.getAttribute?.("name");
+    if (name === "sanLossSuccess" || name === "sanLossFail") {
+      syncSanChips();
+    }
+  });
 }
 
 function normalizeGestureDialogResult(raw, model) {
@@ -377,15 +668,16 @@ async function openGestureDialog(model, { dialogApi } = {}) {
   const title = typeof m.title === "string" && m.title.trim()
     ? m.title.trim()
     : (m.label
-      ? gestureText("BRP.coc.dialog.titleWithLabel", "{label} · 检定").replaceAll("{label}", m.label)
+      ? gestureText("BRP.coc.dialog.titleWithLabel", "{label} 检定").replaceAll("{label}", m.label)
       : gestureText("BRP.coc.dialog.title", "检定"));
   const config = {
     window: { title },
     classes: ["dialog", "coc-check-window"],
     content: renderGestureDialogHTML(m),
-    ok: { label: gestureText("BRP.coc.dialog.ok", "确定") },
-    cancel: { label: gestureText("BRP.coc.dialog.cancel", "取消") },
-    position: { width: 380 },
+    ok: { label: gestureText("BRP.coc.dialog.ok", "检定"), icon: "" },
+    cancel: { label: gestureText("BRP.coc.dialog.cancel", "取消"), icon: "" },
+    position: { width: 372 },
+    render: (_event, dialog) => wireGestureDialog(dialog),
   };
   let raw;
   try {
@@ -659,11 +951,16 @@ export class BRPCheck {
 
     //Adjust Config based on roll type
     switch (options.rollType) {
-      case 'CH':
-        config.label = config.characteristic.toUpperCase()
+      case 'CH': {
+        const rawOptLabel = typeof options.label === 'string' ? options.label.trim() : ''
+        const isBareKey = rawOptLabel !== '' && Object.prototype.hasOwnProperty.call(CHARACTERISTIC_LANG_KEYS, rawOptLabel.toLowerCase())
+        config.label = (rawOptLabel !== '' && !isBareKey)
+          ? rawOptLabel
+          : characteristicLabel(config.characteristic)
         config.rawScore = particActor.system.characteristics?.[config.characteristic]?.value ?? 0
         config.targetScore = Rules.for('coc').check.characteristicTarget(config.rawScore)
         break
+      }
       case 'SK':
         skill = particActor.items.get(config.skillId)
         config.label = skill.name ?? ""
@@ -1921,6 +2218,10 @@ export class BRPCheck {
 
   // Thin sheet-facing entry: normalise a DOM click/contextmenu event's
   // modifiers and hand the same payload to the single gesture machine.
+  static wireGestureDialog(target) {
+    wireGestureDialog(target)
+  }
+
   static async checkFromSheetAction(base, event, { actor = null, isGM, dialogApi = null } = {}) {
     const modifiers = normalizeModifiers(event ?? {})
     if (event?.type === 'contextmenu') modifiers.button = 2
@@ -1963,7 +2264,7 @@ export class BRPCheck {
       const model = {
         actorName,
         label,
-        targetScore: src.targetScore,
+        targetScore: resolveGestureTargetScore(src, actor),
         rollType: src.rollType,
         showDifficulty: lossOnly ? false : showDifficulty,
         showSanLoss: lossOnly ? true : showSanLoss,
