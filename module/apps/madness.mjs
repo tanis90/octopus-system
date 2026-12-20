@@ -6,7 +6,7 @@ import { BRPWorldTime } from './worldTime.mjs'
 //Madness (temporary insanity) resolution - the settlement core is deliberately
 //DOM-free: resolveMadness/buildMadness roll and shape data, they never touch
 //chat messages, the UI or the actor. The chat card buttons below are just one
-//driving surface for the same logic (OPCard-style: mutate message flags, re-render).
+//driving surface for the same logic (chat-card style: mutate message flags, re-render).
 export class BRPMadness {
 
   //Six self-written manifestation tiers (d6); index 5 (phobia) and index 6
@@ -223,7 +223,7 @@ export class BRPMadness {
     return flag
   }
 
-  //--------- Keeper chat-card buttons (OPCard style: read flags, mutate, re-render) ---------
+  //--------- Keeper chat-card buttons (chat-card style: read flags, mutate, re-render) ---------
 
   static async _getMadnessMessage(targetChatId) {
     const msg = await game.messages.get(targetChatId)

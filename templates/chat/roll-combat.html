@@ -89,21 +89,6 @@
           </div>
         </div>
       {{/each}}
-      {{#if showSeat}}
-        <li class="coc-entry coc-entry-group coc-seat">
-          <div class="coc-body">
-            <div class="coc-main">
-              <div class="coc-entry-id coc-seat-id">
-                <span class="coc-avatar coc-avatar-sm coc-seat-avatar"></span>
-                <span class="coc-seat-name"></span>
-              </div>
-              <div class="coc-seat-ladder"></div>
-            </div>
-            <div class="coc-seat-void"></div>
-          </div>
-          <span class="coc-sr-only">{{localize awaitingKey}}</span>
-        </li>
-      {{/if}}
     </ol>
     {{#if verdict}}
       {{#if verdict.isWin}}
@@ -112,43 +97,14 @@
           <strong class="coc-verdict-word">{{localize verdict.winKey}}</strong>
         </div>
       {{else}}
-        {{#if verdict.isOpposed}}
-          <div class="coc-verdict {{verdict.tone}}" title="{{localize verdict.reasonKey}}" aria-label="{{localize verdict.reasonKey}}">{{localize verdict.reasonKey}}</div>
-        {{else}}
-          {{#if verdict.isCombined}}
-            <div class="coc-verdict {{verdict.tone}}" {{#if verdict.hasRoll}}aria-label="{{localize 'BRP.coc.chat.verdictWithRollAria' text=(localize verdict.textKey) roll=verdict.roll}}"{{else}}aria-label="{{localize verdict.textKey}}"{{/if}}>
-              <span class="coc-verdict-text">{{localize verdict.textKey}}</span>
-              {{#if verdict.hasRoll}}<span class="coc-verdict-roll">{{verdict.roll}}</span>{{/if}}
-            </div>
-          {{else}}
-            <div class="coc-verdict {{verdict.tone}}" {{#if verdict.hasRoll}}{{#if verdict.hasLabel}}aria-label="{{localize 'BRP.coc.chat.verdictWithRollAria' text=verdict.label roll=verdict.roll}}"{{else}}aria-label="{{verdict.roll}}"{{/if}}{{else}}aria-label="{{verdict.label}}"{{/if}}>
-              {{#if verdict.hasLabel}}<span class="coc-verdict-text">{{verdict.label}}</span>{{/if}}
-              {{#if verdict.hasRoll}}<span class="coc-verdict-roll">{{verdict.roll}}</span>{{/if}}
-            </div>
-          {{/if}}
-        {{/if}}
+        <div class="coc-verdict {{verdict.tone}}" title="{{localize verdict.reasonKey}}" aria-label="{{localize verdict.reasonKey}}">{{localize verdict.reasonKey}}</div>
       {{/if}}
     {{/if}}
     {{#if showActions}}
       <div class="coc-actions">
-        {{#if (eq kindCode 'OP')}}
-          <button type="button" class="cardbutton gm-visible-only{{#if actions.opNotReady}} coc-not-ready{{/if}}" data-preset="resolve-op-card">{{localize 'BRP.resolveCard'}}</button>
+        {{#if (eq kindCode 'CB')}}
+          <button type="button" class="cardbutton gm-visible-only" data-preset="resolve-cb-card">{{localize 'BRP.resolveCard'}}</button>
           <button type="button" class="cardbutton gm-visible-only" data-preset="close-card">{{localize 'BRP.coc.chat.closeCheck'}}</button>
-        {{else}}
-          {{#if (eq kindCode 'CB')}}
-            <button type="button" class="cardbutton gm-visible-only" data-preset="resolve-cb-card">{{localize 'BRP.resolveCard'}}</button>
-            <button type="button" class="cardbutton gm-visible-only" data-preset="close-card">{{localize 'BRP.coc.chat.closeCheck'}}</button>
-          {{else}}
-            {{#if (eq kindCode 'GR')}}
-              <button type="button" class="cardbutton owner-only" data-partic-id="{{initiator}}" data-partic-type="{{initiatorType}}" data-preset="resolve-gr-card">{{localize 'BRP.resolveCard'}}</button>
-              <button type="button" class="cardbutton owner-only" data-preset="close-card">{{localize 'BRP.coc.chat.closeCheck'}}</button>
-            {{else}}
-              {{#if (eq kindCode 'CO')}}
-                <button type="button" class="cardbutton owner-only" data-partic-id="{{initiator}}" data-partic-type="{{initiatorType}}" data-preset="resolve-co-card">{{localize 'BRP.resolveCard'}}</button>
-                <button type="button" class="cardbutton owner-only" data-preset="close-card">{{localize 'BRP.coc.chat.closeCheck'}}</button>
-              {{/if}}
-            {{/if}}
-          {{/if}}
         {{/if}}
       </div>
     {{/if}}

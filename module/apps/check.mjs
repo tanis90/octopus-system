@@ -3,8 +3,6 @@ import { BRPSelectLists } from "./select-lists.mjs"
 import { BRPCombatRoll } from "../combat/combat-roll.mjs"
 import { BRPDamage } from "../combat/damage.mjs"
 import { GRCard } from "../cards/combined-card.mjs"
-import { OPCard } from "../cards/opposed-card.mjs"
-import { COCard } from "../cards/cooperative-card.mjs"
 import { CBCard } from "../cards/combat-card.mjs"
 import { BRPMadness } from "./madness.mjs"
 import { BRPSanity, bindSanityCheck } from "./sanity.mjs"
@@ -40,16 +38,17 @@ const GESTURE_BAND_MAP = Object.freeze({
 const REQUEST_CARD_TEMPLATE = "systems/brp/templates/chat/roll-request.html";
 const CHAT_VIEW_TEMPLATES = new Set([
   "roll-result.html",
-  "roll-opposed.html",
-  "roll-combined.html",
   "roll-combat.html",
-  "roll-cooperative.html",
   "roll-damage.html",
   "roll-armour.html",
   "roll-declare.html",
   "quick-combat.html",
   "roll-request.html",
 ]);
+const RETIRED_CARD_TYPES = new Set(["OP", "GR", "CO"]);
+const RETIRED_CARD_PRESETS = new Set(["resolve-op-card", "resolve-gr-card", "resolve-co-card"]);
+const normalizeCardType = (value) => String(value ?? "").trim().toUpperCase();
+const isRetiredCardType = (value) => RETIRED_CARD_TYPES.has(normalizeCardType(value));
 
 const gestureWarn = (...args) => {
   try {
@@ -698,7 +697,7 @@ function buildGestureBasePayload(base, label) {
   return out;
 }
 
-function buildGestureRollParams(base, { cardType, choice, isSan, joinMessageId }) {
+function buildGestureRollParams(base, { cardType, choice, isSan }) {
   const src = isPlainObject(base) ? base : {};
   const out = buildGestureBasePayload(src, choice.label ?? undefined);
   const label = src.label ?? defaultLabel(src.rollType, src.characteristic);
@@ -718,8 +717,7 @@ function buildGestureRollParams(base, { cardType, choice, isSan, joinMessageId }
     delete out.rawScore;
     delete out.targetScore;
   }
-  if (joinMessageId) out.joinMessageId = joinMessageId;
-  else delete out.joinMessageId;
+  delete out.joinMessageId;
   return out;
 }
 
@@ -727,7 +725,7 @@ function buildGestureRequestRecord(base, choice, askDialogOnClick) {
   const src = isPlainObject(base) ? base : {};
   const isSan = src.rollType === "SN";
   const label = src.label ?? defaultLabel(src.rollType, src.characteristic);
-  const record = buildGestureRollParams(src, { cardType: "NO", choice, isSan, joinMessageId: null });
+  const record = buildGestureRollParams(src, { cardType: "NO", choice, isSan });
   record.label = label;
   record.cardType = "NO";
   if (src.omitRawTarget === true && src.targetScore !== undefined && src.targetScore !== null) {
@@ -799,9 +797,6 @@ export class BRPCheck {
   //NO = Normnal Roll
   //RE = Resistance Roll (CH only)
   //PP = POW v POW (CH only)
-  //GR = Combined (Group) Roll
-  //CO = Cooperative Roll
-  //OP = Opposed Roll
   //CB = Combat Roll
 
 
@@ -813,6 +808,7 @@ export class BRPCheck {
   static async _trigger(options = {}) {
     let config = await BRPCheck.normaliseRequest(options)
     if (config === false) { return false }
+    if (config?.error) { return config }
     // CoC: one in-flight settlement per actor. Refuse before the dialog and
     // before any new d100/loss die: a second SN must not roll a fresh set that
     // has nowhere to settle.
@@ -850,7 +846,8 @@ export class BRPCheck {
   }
 
   //Check the request and build out the config
-  static async normaliseRequest(options) {
+  static async normaliseRequest(options = {}) {
+    if (isRetiredCardType(options?.cardType)) { return { error: 'unsupported-card-type' } }
     //Set Basic Config
     let partic = await BRPactorDetails._getParticipantId(options.token, options.actor)
     let particImg = await BRPactorDetails.getParticImg(partic.particId, partic.particType)
@@ -1105,19 +1102,6 @@ export class BRPCheck {
         config.shiftKey = false
         config.state = 'closed'
         break
-      case 'GR':
-        config.wait = true
-        config.chatType = CONST.CHAT_MESSAGE_STYLES.OTHER
-        config.chatTemplate = 'systems/brp/templates/chat/roll-combined.html'
-        break
-      case 'OP':
-        config.chatType = CONST.CHAT_MESSAGE_STYLES.OTHER
-        config.chatTemplate = 'systems/brp/templates/chat/roll-opposed.html'
-        break
-      case 'CO':
-        config.chatType = CONST.CHAT_MESSAGE_STYLES.OTHER
-        config.chatTemplate = 'systems/brp/templates/chat/roll-cooperative.html'
-        break
       case 'CB':
         config.chatType = CONST.CHAT_MESSAGE_STYLES.OTHER
         config.chatTemplate = 'systems/brp/templates/chat/roll-combat.html'
@@ -1361,7 +1345,7 @@ export class BRPCheck {
     //Create the ChatMessage and Roll Dice
     //A defence/injury roll joins an existing CoC card instead of opening another
     //message: one card, one comparison, one damage resolution.
-    if (config.joinMessageId) {
+    if (config.joinMessageId && config.cardType === 'CB') {
       await GRCard.GRAdd({ ...chatMsgData, cocJoin: true }, config.joinMessageId)
       return config.joinMessageId
     }
@@ -1380,7 +1364,7 @@ export class BRPCheck {
         await GRCard.GRAdd({ ...chatMsgData, cocJoin: true }, openId)
         return openId
       }
-    } else if (['GR', 'OP', 'CO', 'CB'].includes(config.cardType)) {
+    } else if (config.cardType === 'CB') {
       let checkMsgId = await BRPCheck.checkNewMsg(chatMsgData)
       if (checkMsgId != false) {
         //Trigger adding check to the card.
@@ -1876,8 +1860,8 @@ export class BRPCheck {
     if (['NO', 'RE', 'PP'].includes(chatMsgData.cardType)) {
       chatData.rolls = [chatMsgData.rolls]
     } else if (BRPCheck.isCoC() && chatMsgData.rolls) {
-      //CoC combat/opposed cards carry the real Roll too, so the dice shown are
-      //the dice that were rolled (Dice So Nice reads rolls, not the stored faces).
+      //CoC combat cards carry the real Roll too, so the dice shown are the
+      // dice that were rolled (Dice So Nice reads rolls, not the stored faces).
       chatData.rolls = [chatMsgData.rolls]
     }
 
@@ -1918,11 +1902,8 @@ export class BRPCheck {
         await actor.update({ 'system.characteristics.pow.improve': true })
         break
       case "NO":
-      case "GR":
-      case "OP":
       case "CB":
-      case "CO":
-        //Allow checks for Normal,Combined and Oppossed cards, unless it's a Characteristic or Allegiance Check or a Damage Roll or an Impact Roll
+        //Allow checks for normal and combat cards, unless it's a Characteristic or Allegiance Check or a Damage Roll or an Impact Roll
         if (['CH', 'SN', 'AL', 'DM', 'IM'].includes(msg.rollType)) { return }
         for (let i of msg.chatCard) {
           //CoC has no difficulty multiplication; only octopus skips easy/raised
@@ -1984,6 +1965,12 @@ export class BRPCheck {
       return
     }
 
+    const targetMessage = await game.messages?.get?.(targetChatId)
+    if (isRetiredCardType(targetMessage?.flags?.brp?.cardType) || RETIRED_CARD_PRESETS.has(presetType)) {
+      ui.notifications?.warn?.(gestureText("BRP.coc.chat.retiredCheck", "该检定已停用。"))
+      return { error: 'unsupported-card-type' }
+    }
+
     //Single writer: Foundry's activeGM is deterministic among active GMs
     //(highest role, then lowest user id, core users.mjs). Every client routes
     //chat-button work to it; that client's BRPLuck._spendChain serializes the
@@ -2015,6 +2002,11 @@ export class BRPCheck {
     const presetType = data.presetType
     let targetMsg = await game.messages.get(data.targetChatId)
 
+    if (isRetiredCardType(targetMsg?.flags?.brp?.cardType) || RETIRED_CARD_PRESETS.has(presetType)) {
+      ui.notifications?.warn?.(gestureText("BRP.coc.chat.retiredCheck", "该检定已停用。"))
+      return { error: 'unsupported-card-type' }
+    }
+
     switch (presetType) {
       case "coc-request-roll": {
         const message = targetMsg ?? await game.messages.get(data.targetChatId)
@@ -2032,17 +2024,8 @@ export class BRPCheck {
       case "remove-gr-roll":
         await GRCard.GRRemove(data)
         break
-      case "resolve-gr-card":
-        await GRCard.GRResolve(data)
-        break
-      case "resolve-op-card":
-        await OPCard.OPResolve(data)
-        break
       case "resolve-cb-card":
         await CBCard.CBResolve(data)
-        break
-      case "resolve-co-card":
-        await COCard.COResolve(data)
         break
       case "madness-reroll-manifestation":
         await BRPMadness.rerollManifestation(data)
@@ -2094,27 +2077,18 @@ export class BRPCheck {
     return Number.isFinite(ageSec) && ageSec > 60 * 60 * 24
   }
 
-  // Single scan behind both checkNewMsg and checkFromGesture: first open card
-  // of the type in collection order (never "most recent"), GR only by initiator.
+  // Single scan behind checkNewMsg: first open card of the type in collection
+  // order (never "most recent").
   static _scanOpenCards(config) {
     const result = { firstMessage: null, firstId: null, firstStale: false, freshCount: 0 }
     const cardType = config?.cardType
     if (!cardType) return result
     const collection = ui?.chat?.collection
     if (!collection || typeof collection.filter !== 'function') return result
-    const initiator = config?.chatCard?.[0]?.particId ?? null
-    const messages = collection.filter(message => {
-      if (
-        cardType === BRPCheck._messageFlag(message, 'cardType') &&
-        BRPCheck._messageFlag(message, 'state') !== 'closed'
-      ) {
-        if (cardType === 'GR') {
-          return BRPCheck._messageFlag(message, 'initiator') === initiator
-        }
-        return true
-      }
-      return false
-    })
+    const messages = collection.filter(message => (
+      cardType === BRPCheck._messageFlag(message, 'cardType') &&
+      BRPCheck._messageFlag(message, 'state') !== 'closed'
+    ))
     if (!messages.length) return result
     result.firstMessage = messages[0]
     result.firstId = messages[0].id ?? messages[0]._id ?? null
@@ -2127,9 +2101,9 @@ export class BRPCheck {
 
   //Check to see if there is an open card that matches the cardTyoe that's not more than a day old
   static async checkNewMsg(config) {
+    if (isRetiredCardType(config?.cardType)) { return false }
     //Each CoC attack is its own card: joining an older open attack would merge
-    //two unrelated fights into one comparison. Generic opposed (OP) cards keep
-    //the native "one open card, add the opponent" flow.
+    //two unrelated fights into one comparison.
     if (BRPCheck.isCoC() && config.cardType === 'CB') { return false }
     const scan = BRPCheck._scanOpenCards(config)
     if (!scan.firstMessage) { return false }
@@ -2178,9 +2152,10 @@ export class BRPCheck {
   }
 
   // Single decision machine for every CoC gesture surface: the caller only
-  // forwards modifiers. Left click asks, Shift+left quick-rolls, right click
-  // opposes, Alt+right combines, GM Ctrl/Meta+left creates a roll request; SAN
-  // always stays a normal card and its Alt/Shift branches adjust the loss pair.
+  // forwards modifiers. Left click asks, Shift+left quick-rolls, GM Ctrl/Meta+left
+  // creates a roll request; retired right-click / OP / GR / CO gestures are
+  // rejected, SAN always stays a normal card and its Alt/Shift branches adjust
+  // the loss pair.
   static async checkFromGesture(base, { modifiers = {}, isGM, dialogApi = null, actor = null } = {}) {
     const gm = isGM === true || (isGM === undefined && globalThis.game?.user?.isGM === true)
     const src = isPlainObject(base) ? base : {}
@@ -2188,6 +2163,7 @@ export class BRPCheck {
     if (!resolvedActor) resolvedActor = BRPCheck._actorById(src.actorId ?? src.particId)
     const update = await BRPCheck._prepareCheckGesture(src, { modifiers, isGM: gm, dialogApi, actor: resolvedActor })
     if (!update) return null
+    if (update.kind === 'rejected') return { error: update.error }
     if (update.kind === 'request') {
       const message = await BRPCheck.createRequestCard(update.record, { actor: resolvedActor })
       return { kind: 'request', record: update.record, message }
@@ -2203,14 +2179,10 @@ export class BRPCheck {
       actor: resolvedActor,
       token: resolvedActor?.token ?? null,
     })
-    if (update.autoResolve === true) {
-      await BRPCheck._autoResolveOpposed(check, update.params.joinMessageId)
-    }
     return {
       kind: 'roll',
       cardType: update.cardType,
       params: update.params,
-      autoResolve: update.autoResolve === true,
       result,
       messageId: result,
     }
@@ -2230,13 +2202,14 @@ export class BRPCheck {
 
   static async _prepareCheckGesture(base, { modifiers = {}, isGM = false, dialogApi = null, actor = null } = {}) {
     const src = isPlainObject(base) ? base : {}
+    if (isRetiredCardType(src.cardType)) return { kind: 'rejected', error: 'unsupported-card-type' }
     const mods = normalizeModifiers(modifiers)
-    const rightClick = mods.button === 2
+    if (mods.button === 2) return { kind: 'rejected', error: 'unsupported-gesture' }
     const ctrl = mods.ctrlKey || mods.metaKey
     const shift = mods.shiftKey
     const alt = mods.altKey
     const isSan = src.rollType === 'SN'
-    const requestMode = !rightClick && isGM === true && ctrl
+    const requestMode = isGM === true && ctrl
 
     const actorName = src.actorName ?? actor?.name ?? ''
     const label = resolveGestureLabel(src, actor)
@@ -2291,25 +2264,9 @@ export class BRPCheck {
     }
 
     const makeRoll = async (cardType, choice) => {
-      let scan = null
-      let joinMessageId = null
-      if (cardType === 'OP' || cardType === 'GR') {
-        const joinConfig = {
-          cardType,
-          chatCard: [{ particId: src.actorId ?? src.particId ?? null }],
-        }
-        const openId = await BRPCheck.checkNewMsg(joinConfig)
-        joinMessageId = openId || null
-        scan = BRPCheck._scanOpenCards(joinConfig)
-      }
-      const params = buildGestureRollParams(src, { cardType, choice, isSan, joinMessageId })
+      const params = buildGestureRollParams(src, { cardType, choice, isSan })
       if (src.label === undefined) params.label = label
-      // Second participant joining an opposed card auto-resolves, but only when
-      // exactly one open OP card existed at gesture time (two or more make the
-      // join target itself ambiguous). GR never auto-resolves: one roll against
-      // up to five skills is the keeper's call.
-      const autoResolve = cardType === 'OP' && !!joinMessageId && scan?.freshCount === 1
-      return { kind: 'roll', cardType, params, autoResolve }
+      return { kind: 'roll', cardType, params }
     }
 
     if (requestMode) {
@@ -2345,7 +2302,6 @@ export class BRPCheck {
 
     let cardType
     if (isSan) cardType = 'NO'
-    else if (rightClick) cardType = alt ? 'GR' : 'OP'
     else cardType = src.cardType ?? 'NO'
 
     if (isSan) {
@@ -2377,32 +2333,6 @@ export class BRPCheck {
     const picked = await runDialog({ showDifficulty: true, showSanLoss: false })
     if (!picked) return null
     return makeRoll(cardType, picked)
-  }
-
-  // Second participant joined: poll briefly for the joined entry (a player's
-  // join is written by the active GM and syncs back), then call the system
-  // cocResolve. Give up silently if it never arrives, leaving manual resolution.
-  static async _autoResolveOpposed(check, messageId) {
-    if (typeof check?.cocResolve !== 'function' || !messageId) return null
-    const entryCount = () => {
-      try {
-        const flags = globalThis.game?.messages?.get?.(messageId)?.flags?.brp
-        if (!flags || flags.cardType !== 'OP' || flags.state === 'closed') return -1
-        return Array.isArray(flags.chatCard) ? flags.chatCard.length : 0
-      } catch { return -1 }
-    }
-    let count = entryCount()
-    for (let attempt = 0; attempt < 12 && count >= 0 && count < 2; attempt += 1) {
-      await new Promise((resolve) => setTimeout(resolve, 100))
-      count = entryCount()
-    }
-    if (count !== 2) return null
-    try {
-      return await check.cocResolve({ messageId, applyDamage: false })
-    } catch (e) {
-      gestureWarn("对抗检定自动结算失败：", e?.message ?? e)
-      return null
-    }
   }
 
   static async createRequestCard(record, { actor = null } = {}) {
@@ -2912,22 +2842,27 @@ export class BRPCheck {
     return { messageId: joined ?? messageId, choice }
   }
 
-  // Resolve one CoC card (attacker + defender entries) on the active GM.
-  // Returns the comparison, the real damage roll and the wound state.
+  // Resolve one CoC combat card (attacker + defender entries) on the active GM.
+  // Returns the comparison, the real damage roll and the wound state. Legacy
+  // OP/GR/CO cards are retired and rejected before any write.
   static async cocResolve(options = {}) {
     if (!BRPCheck.isCoC()) { return { error: 'ruleset-not-coc' } }
     const messageId = options.messageId ?? options.targetChatId
+    const preflight = await game.messages.get(messageId)
+    if (isRetiredCardType(preflight?.flags?.brp?.cardType)) { return { error: 'unsupported-card-type' } }
     const relay = await BRPCheck._cocGmOnly('cocResolve', { messageId, applyDamage: options.applyDamage !== false })
     if (relay) { return relay }
     const message = await game.messages.get(messageId)
     if (!message) { return { error: 'message-missing' } }
+    if (isRetiredCardType(message.flags?.brp?.cardType)) { return { error: 'unsupported-card-type' } }
     if (message.flags?.brp?.state === 'closed') {
       return { error: 'card-closed', result: message.flags?.brp?.coc?.result ?? null }
     }
+    if (normalizeCardType(message.flags?.brp?.cardType) !== 'CB') {
+      return { error: 'unsupported-card-type' }
+    }
     const entries = [...(message.flags?.brp?.chatCard ?? [])]
-    // A close-combat card can resolve with a single attacker entry when the
-    // target declared no defence; a generic opposed card needs both sides.
-    if (entries.length < 2 && message.flags?.brp?.cardType !== 'CB') {
+    if (!entries.length) {
       return { error: 'need-two-entries' }
     }
     const combat = Rules.for('coc').combat
@@ -2940,34 +2875,6 @@ export class BRPCheck {
       skill: Number(entry.targetScore ?? entry.rawScore ?? 0),
       rollVal: entry.rollVal,
     })
-
-    if (message.flags?.brp?.cardType === 'OP') {
-      const aSide = sideOf(entries[0])
-      const dSide = sideOf(entries[1])
-      // Both failed the required band: no one succeeds and no winner is made up.
-      const outcome = (aSide.rank === 0 && dSide.rank === 0)
-        ? { winner: null, reroll: false, reason: 'both-failed' }
-        : combat.compareOpposed(aSide, dSide)
-      if (outcome.reroll) {
-        await message.update({
-          'flags.brp.coc.reroll': { reason: outcome.reason, mode: 'both' },
-          'flags.brp.coc.outcome': outcome,
-        })
-        return { reroll: true, outcome, mode: 'both' }
-      }
-      const updated = entries.map((entry, index) => ({
-        ...entry,
-        opposedOutcome: { ...outcome, role: index === 0 ? 'attacker' : 'defender' },
-      }))
-      await message.update({
-        'flags.brp.chatCard': updated,
-        'flags.brp.state': 'closed',
-        'flags.brp.coc.outcome': outcome,
-      })
-      await BRPCheck._rerender(message)
-      await BRPCheck.tickXP({ ...(message.flags?.brp ?? {}), state: 'closed', chatCard: updated })
-      return { outcome, winner: outcome.winner, reason: outcome.reason }
-    }
 
     const attacker = entries.find((entry) => entry.opposed?.role === 'attacker') ?? entries[0]
     const defender = entries.find((entry) => entry !== attacker) ?? null
@@ -3135,107 +3042,29 @@ export class BRPCheck {
     return message
   }
 
-  // One percentile pool as a real Roll. Used by the tie re-roll, which must not
-  // recycle the dice that produced the tie.
-  static async _cocRollPool({ formula = '1D100', bonus = 0, penalty = 0 } = {}) {
-    const dice = Rules.for('coc').check.dice
-    const pool = dice.dicePool({ bonus, penalty })
-    const usedFormula = dice.d100Formula({ bonus, penalty })
-    const roll = new Roll(usedFormula)
-    await roll.evaluate()
-    const faces = []
-    for (const die of roll.dice) { for (const value of die.values) { faces.push(Number(value)) } }
-    let detail
-    let rollVal
-    if (pool.tensDice > 1) {
-      const resolved = dice.resolveD100({ results: faces, bonus, penalty })
-      rollVal = resolved.rollVal
-      detail = {
-        formula: usedFormula, faces, units: resolved.units, tens: resolved.tens,
-        chosenTens: resolved.chosenTens, candidates: resolved.candidates,
-        bonus: resolved.bonus, penalty: resolved.penalty, choose: resolved.choose,
-      }
-    } else {
-      const face = faces[0]
-      const tens = Math.floor(face / 10) % 10
-      rollVal = Number.isFinite(face) ? face : Number(roll.total)
-      detail = {
-        formula: usedFormula, faces: [face], units: rollVal % 10, tens, chosenTens: tens,
-        candidates: [{ tens, value: rollVal }], bonus: 0, penalty: 0, choose: 'lowest',
-      }
-    }
-    return { roll, rollVal, detail, formula: usedFormula }
-  }
-
-  // Tie re-roll for a generic opposed card: both sides roll again and the lower
-  // d100 wins (equal rolls ask for another re-roll). A combat card's dive for
-  // cover asks the attacker to declare a new attack with the returned penalty
-  // die instead - it is not resolved from the old dice.
+  // A combat card's dive for cover asks the attacker to declare a new attack
+  // with the returned penalty die instead - it is not resolved from old dice.
+  // Legacy OP/GR/CO cards are retired and rejected before any write.
   static async cocReroll(options = {}) {
     if (!BRPCheck.isCoC()) { return { error: 'ruleset-not-coc' } }
     const messageId = options.messageId ?? options.targetChatId
+    const preflight = await game.messages.get(messageId)
+    if (isRetiredCardType(preflight?.flags?.brp?.cardType)) { return { error: 'unsupported-card-type' } }
     const relay = await BRPCheck._cocGmOnly('cocReroll', { messageId })
     if (relay) { return relay }
     const message = await game.messages.get(messageId)
     if (!message) { return { error: 'message-missing' } }
+    if (isRetiredCardType(message.flags?.brp?.cardType)) { return { error: 'unsupported-card-type' } }
     if (message.flags?.brp?.state === 'closed') { return { error: 'card-closed' } }
-    if (message.flags?.brp?.cardType !== 'OP') {
-      const reroll = message.flags?.brp?.coc?.reroll ?? {}
-      return {
-        error: 'combat-reroll-needs-new-attack',
-        penaltyDice: reroll.penaltyDice ?? 0,
-        defenderForfeitsNextAttack: reroll.defenderForfeitsNextAttack === true,
-      }
+    if (normalizeCardType(message.flags?.brp?.cardType) !== 'CB') {
+      return { error: 'unsupported-card-type' }
     }
-    const entries = [...(message.flags?.brp?.chatCard ?? [])]
-    if (entries.length < 2) { return { error: 'need-two-entries' } }
-    const updated = []
-    const rolls = Array.isArray(message.rolls) ? [...message.rolls] : []
-    for (const entry of entries) {
-      const pool = await BRPCheck._cocRollPool({
-        formula: entry.rollFormula,
-        bonus: Number(entry.diceDetail?.bonus ?? 0),
-        penalty: Number(entry.diceDetail?.penalty ?? 0),
-      })
-      const bandInfo = Rules.for('coc').check.successBand({ rollVal: pool.rollVal, targetScore: entry.targetScore })
-      const bandRank = Rules.for('coc').combat.bandRank(bandInfo.band)
-      rolls.push(pool.roll)
-      updated.push({
-        ...entry,
-        roll: pool.roll,
-        rollResult: Number(pool.roll.total),
-        rollVal: pool.rollVal,
-        diceRolled: pool.detail.faces.join(', '),
-        diceDetail: pool.detail,
-        rollFormula: pool.formula,
-        band: bandInfo.band,
-        bandRank,
-        bandLabel: game.i18n.localize('BRP.cocBand.' + bandInfo.band),
-        resultLevel: bandInfo.level,
-        resultLabel: game.i18n.localize('BRP.cocBand.' + bandInfo.band),
-        taskSuccess: bandRank >= Number(entry.minimumRank ?? 2),
-      })
+    const reroll = message.flags?.brp?.coc?.reroll ?? {}
+    return {
+      error: 'combat-reroll-needs-new-attack',
+      penaltyDice: reroll.penaltyDice ?? 0,
+      defenderForfeitsNextAttack: reroll.defenderForfeitsNextAttack === true,
     }
-    const outcome = Rules.for('coc').combat.compareOpposedReroll(updated[0], updated[1])
-    if (outcome.reroll) {
-      await message.update({
-        'flags.brp.chatCard': updated,
-        'flags.brp.coc.reroll': { reason: outcome.reason, mode: 'both' },
-        'flags.brp.coc.outcome': outcome,
-        ...(rolls.length ? { rolls } : {}),
-      })
-      await BRPCheck._rerender(message)
-      return { reroll: true, outcome, mode: 'both' }
-    }
-    await message.update({
-      'flags.brp.chatCard': updated,
-      'flags.brp.state': 'closed',
-      'flags.brp.coc.outcome': outcome,
-      'flags.brp.coc.reroll': null,
-      ...(rolls.length ? { rolls } : {}),
-    })
-    await BRPCheck._rerender(message)
-    return { outcome, winner: outcome.winner, rerolled: true }
   }
 
   // Public wound helpers (frontend/macro callable). Each routes to the active

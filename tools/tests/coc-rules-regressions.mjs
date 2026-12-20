@@ -19,7 +19,7 @@
 //      INT x 2, credit-rating rules, mythos ban, explicit base values, no base
 //      folding, specialism identity
 //   7. pure combat/wounds: band ranks, required-band difficulty, bonus/penalty
-//      tens pools, weapon profiles/extreme damage/half DB, opposed ties, dodge/
+//      tens pools, weapon profiles/extreme damage/half DB, dodge/
 //      fightback/cover, Build/outnumbering/shots/point-blank, major wound/dying/
 //      instant death and the healing bands
 //   8. core provenance: every retained record secondary, no official-first-party
@@ -427,18 +427,6 @@ check("cocResolveD100ReadsTensAndUnits", (() => {
   zeroThree: coc.check.resolveD100({ units: 3, tens: [0] }).rollVal,
   bonus: coc.check.resolveD100({ units: 5, tens: [4, 2], bonus: 1 }),
   penalty: coc.check.resolveD100({ units: 5, tens: [4, 2], penalty: 1 }) });
-check("cocOpposedBandSkillThenReroll", (() => {
-  const byBand = coc.combat.compareOpposed({ band: "regular", skill: 40, rollVal: 30 }, { band: "fail", skill: 90, rollVal: 80 });
-  const bySkill = coc.combat.compareOpposed({ band: "regular", skill: 60, rollVal: 30 }, { band: "regular", skill: 50, rollVal: 40 });
-  const tie = coc.combat.compareOpposed({ band: "hard", skill: 50, rollVal: 20 }, { band: "hard", skill: 50, rollVal: 10 });
-  const reroll = coc.combat.compareOpposedReroll({ rollVal: 20 }, { rollVal: 10 });
-  const equalReroll = coc.combat.compareOpposedReroll({ rollVal: 10 }, { rollVal: 10 });
-  return byBand.winner === "attacker" && byBand.reason === "band"
-    && bySkill.winner === "attacker" && bySkill.reason === "skill"
-    && tie.reroll === true && tie.winner === null && tie.reason === "equal-skill"
-    && reroll.winner === "defender" && reroll.reason === "lower-roll"
-    && equalReroll.reroll === true && equalReroll.winner === null;
-})(), { tie: coc.combat.compareOpposed({ band: "hard", skill: 50, rollVal: 20 }, { band: "hard", skill: 50, rollVal: 10 }) });
 check("cocDodgeTieGoesToDefender", (() => {
   const tie = coc.combat.resolveCloseCombat(
     { band: "regular", targetScore: 60, rollVal: 40 },

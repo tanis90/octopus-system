@@ -600,21 +600,6 @@
   gap:6px;
   min-width:0;
 }
-/* 空位行：对抗卡只有一方时占住第二行，虚线 = 还没人 */
-.gr-card.coc-card .coc-seat .coc-body { padding:10px 12px; }
-.gr-card.coc-card .coc-seat-id { gap:6px; }
-.gr-card.coc-card .coc-seat-avatar { border-style:dashed; border-color:var(--av-divider, color-mix(in srgb, var(--av-ink, #16130f) 25%, transparent)); background:transparent; }
-.gr-card.coc-card .coc-seat-name {
-  flex:0 0 64px;
-  width:64px;
-  height:10px;
-  border:1px dashed var(--av-divider, color-mix(in srgb, var(--av-ink, #16130f) 25%, transparent));
-}
-.gr-card.coc-card .coc-seat-ladder {
-  height:43px;
-  border:1px dashed var(--av-divider, color-mix(in srgb, var(--av-ink, #16130f) 25%, transparent));
-}
-.gr-card.coc-card .coc-seat-void { flex:none; min-width:66px; }
 .gr-card.coc-card .coc-entry-id .coc-actor { color:var(--av-text-dim, #57503f); font-size:var(--av-fs-xs, 12px); font-weight:400; }
 .gr-card.coc-card .coc-entry-id .coc-label { font-size:var(--av-fs-lg, 15px); line-height:1.2; }
 .gr-card.coc-card .coc-entry-id .coc-target { font-size:var(--av-fs-xs, 12px); }
@@ -666,15 +651,11 @@
 }
 .gr-card.coc-card .coc-verdict-name { min-width:0; overflow-wrap:anywhere; }
 .gr-card.coc-card .coc-verdict-word { font-weight:700; }
-.gr-card.coc-card .coc-verdict-roll { font-family:var(--av-font-num, "Roboto Mono", "Noto Sans Mono CJK SC", ui-monospace, monospace); font-size:var(--av-fs-xl, 16px); font-weight:700; }
 .gr-card.coc-card .coc-verdict.is-win {
   border-top-color:var(--av-invert-bg, var(--av-ink, #16130f));
   background:var(--av-invert-bg, var(--av-ink, #16130f));
   color:var(--av-invert-fg, var(--av-paper, #f2ede1));
 }
-.gr-card.coc-card .coc-verdict.is-success { color:var(--av-success, #3f5a3a); }
-.gr-card.coc-card .coc-verdict.is-fail { color:var(--av-danger, #7a2e22); }
-.gr-card.coc-card .coc-verdict.is-warn { color:var(--av-warn, #6b4f24); }
 .gr-card.coc-card .coc-verdict.is-draw { color:var(--av-text, #16130f); }
 .gr-card.coc-card .coc-verdict.is-lose { color:var(--av-text-dim, #57503f); }
 
@@ -709,23 +690,17 @@
   box-shadow:none;
   text-shadow:none;
 }
-.gr-card.coc-card .coc-actions .cardbutton[data-preset="resolve-gr-card"], .gr-card.coc-card .coc-actions button.cardbutton[data-preset="resolve-gr-card"] {
+.gr-card.coc-card .coc-actions .cardbutton[data-preset="resolve-cb-card"], .gr-card.coc-card .coc-actions button.cardbutton[data-preset="resolve-cb-card"] {
   border-color:var(--av-invert-bg, var(--av-ink, #16130f));
   background:var(--av-invert-bg, var(--av-ink, #16130f));
   color:var(--av-invert-fg, var(--av-paper, #f2ede1));
-}
-.gr-card.coc-card .coc-actions .cardbutton.coc-not-ready, .gr-card.coc-card .coc-actions button.cardbutton.coc-not-ready {
-  border-style:dashed;
-  border-color:var(--av-divider, color-mix(in srgb, var(--av-ink, #16130f) 25%, transparent));
-  background:transparent;
-  color:var(--av-text-dim, #57503f);
 }
 .gr-card.coc-card .coc-actions .cardbutton:hover, .gr-card.coc-card .coc-actions button.cardbutton:hover {
   border-color:var(--av-invert-bg, var(--av-ink, #16130f));
   background:var(--av-invert-bg, var(--av-ink, #16130f));
   color:var(--av-invert-fg, var(--av-paper, #f2ede1));
 }
-.gr-card.coc-card .coc-actions .cardbutton[data-preset="resolve-gr-card"]:hover, .gr-card.coc-card .coc-actions button.cardbutton[data-preset="resolve-gr-card"]:hover {
+.gr-card.coc-card .coc-actions .cardbutton[data-preset="resolve-cb-card"]:hover, .gr-card.coc-card .coc-actions button.cardbutton[data-preset="resolve-cb-card"]:hover {
   border-color:var(--av-border, #16130f);
   background:var(--av-bg-raised, #faf7ee);
   color:var(--av-text, #16130f);

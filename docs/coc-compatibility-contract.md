@@ -30,6 +30,16 @@ M5/M6/M7 的规则语义与证据分级仍保留在本文件后续章节。M8 �
 `coc-professions`）。历史计数（91 技能 / 50 专精、156 转录职业 + 1 自定义）
 只用于说明迁移前的合并面，不再描述公开 owner 的当前产物。
 
+> 2026-12 检定类型退役：CoC 技能对抗 OP（Opposed）、联合 GR（Combined）、协作 CO
+> （Cooperative）的入口（角色/NPC/Vehicle 右键监听、旧 Ctrl/Alt 快捷键）、造卡、
+> 加入/自动结算、重掷、卡面模板/CSS/i18n 已全部移除。`BRPCheck._trigger` 与
+> `normaliseRequest` 对 `cardType: 'OP' | 'GR' | 'CO'` 返回稳定
+> `{error:'unsupported-card-type'}`，右键手势返回 `{error:'unsupported-gesture'}`。
+> 既有 OP/GR/CO ChatMessage 仍可查看已存 content，但聊天按钮与 `cocResolve`/`cocReroll`
+> 对其 no-op（返回 `{error:'unsupported-card-type'}`，不写 flags、不扣伤害、不重渲染）。
+> 普通 NO/RE/PP 检定、SK/CH/LK/SN、GM 请求卡、SAN，以及 CB 战斗攻击/防御/伤害结算与
+> 扑掩体重掷契约保留。
+
 ## 目标
 
 在 MIT BRP 代码底座上，按 FVTT CoC 7e 的数据结构与规则提供可验证的基础切片：
@@ -540,11 +550,13 @@ Dilettante 的 Roll20 页正文为空，仅有属性块（信用 50–99、公�
 - 火器：2–3 发/轮每发一颗惩罚骰；抵近（DEX 英尺的 1/5）一颗奖励骰；不可被反击；
   目标可扑掩体（Dodge 成功后攻击方带一颗惩罚骰重骰，扑倒者放弃下次攻击）。
 
-### 对抗与情景修正
+### 近战防御与情景修正
 
-- 普通对抗：band 高者胜 → 平 band 比技能值 → 技能同值**双方重骰**，新骰低者胜
-  （不拿旧骰子硬判胜负）。
-- 近战：闪避平局防守方胜；反击必须严格更高，平局攻击方胜。
+- 技能对抗/联合/协作（OP/GR/CO）检定已完整退役：`compareOpposed` /
+  `compareOpposedReroll` 不再导出，`_trigger`/`normaliseRequest` 拒绝旧 cardType，
+  旧聊天卡仅保留已存 content 只读展示（按钮不结算、不重渲染）。
+- 近战（CB）：闪避平局防守方胜；反击必须严格更高，平局攻击方胜；扑掩体成功时
+  返回重掷契约而不是用旧骰硬判。
 - 战技：Build 差每点一颗惩罚骰，最多 2；差 ≥3 直接无效。
 - 寡不敌众：防守方本轮已近战防御过后，后续近战 +1 奖励骰；火器不受影响。
 - 先攻：DEX 顺序；就绪火器 DEX+50 已作为纯函数提供，但 per-combatant 覆盖未接线。
@@ -586,8 +598,8 @@ Dilettante 的 Roll20 页正文为空，仅有属性块（信用 50–99、公�
 | `attack(options)` | `{actor 或 actorId, itemId, skillId?, targetId?, targetType?, bonusDice?, penaltyDice?, requiredBand?, flatMod?, shots?, distanceFeet?, maneuver?{defenderBuild}, outnumbered?{defenderActedThisRound}}` | `{messageId, profile, bonusDice, penaltyDice, maneuver}` |
 | `declareAttack(options)` | `{actor 或 actorId, itemId, bonusDice?, penaltyDice?}`（无 `targetId`/`requiredBand`/`shots`） | `{messageId, profile, bonusDice, penaltyDice, hitBand, hitBandRank, hitBandLabel, hitRoll, hitTarget, damageFormula, damageTotal, damageTier, declare:true}` |
 | `defend(options)` | `{messageId, actor 或 actorId, choice: 'dodge' / 'fightback' / 'cover', itemId?, skillId?, bonusDice?, penaltyDice?, requiredBand?}` | `{messageId, choice}` 或 `{error}` |
-| `resolve(options)` | `{messageId, applyDamage?=true}` | `{outcome, winner, reason, choice, tier, formula, damage, wounds, conCheck}`；平局/扑掩体返回 `{reroll}`。目标不防御时 `choice: 'none'` 并按攻击方 band 结算 |
-| `reroll(options)` | `{messageId}` | 普通对抗平局的双方新骰；战斗扑掩体返回 `{error:'combat-reroll-needs-new-attack', penaltyDice}` |
+| `resolve(options)` | `{messageId, applyDamage?=true}` | `{outcome, winner, reason, choice, tier, formula, damage, wounds, conCheck}`；CB 扑掩体返回 `{reroll}`；旧 OP/GR/CO 卡返回 `{error:'unsupported-card-type'}` 且不写 flags/不扣伤害。目标不防御时 `choice: 'none'` 并按攻击方 band 结算 |
+| `reroll(options)` | `{messageId}` | CB 扑掩体返回 `{error:'combat-reroll-needs-new-attack', penaltyDice, defenderForfeitsNextAttack}`；旧 OP/GR/CO 卡返回 `{error:'unsupported-card-type'}`；OP 平局双方重骰已退役 |
 | `state(actor)` | actor | 四态 + flags |
 | `damage/firstAid/medicine/weeklyHeal/naturalHeal/dyingRound` | `{actorId 或 actor, band, rank, damage?, ...}` | 应用结果 + 新状态 |
 
@@ -600,8 +612,8 @@ Dilettante 的 Roll20 页正文为空，仅有属性块（信用 50–99、公�
   `weaponProfile`/DB 生成，失败返回同款 `{error}`（含 `{error:'invalid-damage-formula'}`）。
 - `defend`: `{error:'defense-not-allowed', allowed:[...]}`（火器只允许 `cover`）；
   `{error:'not-the-target'}` 非目标玩家；`{error:'card-full'}` 已有两人。
-- `resolve`: 非 GM 客户端返回 `{queued:true, by}`（relay 给 activeGM）；未凑齐两人时普通对抗
-  `{error:'need-two-entries'}`，近战卡可单方结算。
+- `resolve`: 非 GM 客户端返回 `{queued:true, by}`（relay 给 activeGM）；旧 OP/GR/CO 卡直接
+  返回 `{error:'unsupported-card-type'}`（不 relay、不写 flags、不扣伤害）；CB 近战卡可单方结算。
 - `damage` 等写操作：跨所有者且调用者不是 activeGM 时返回 `{queued:true}`；
   同一 actor 上已 `dead` 返回 `{applied:false, reason:'already-dead'}`。
 
@@ -609,7 +621,7 @@ Dilettante 的 Roll20 页正文为空，仅有属性块（信用 50–99、公�
 `Roll`（命中 + 伤害），卡面分「命中/伤害」两块并列出骰面/奖励惩罚明细，不出现防御、结算或
 关闭按钮；手机聊天按普通聊天卡只读渲染并照播骰子动画。
 
-聊天卡：攻击/防御/普通对抗都会把真实 `Roll` 挂到 `ChatMessage.rolls`；卡面显示
+聊天卡：CB 攻击/防御都会把真实 `Roll` 挂到 `ChatMessage.rolls`；卡面显示
 `band`、所需成功等级、骰池/采用十位/全部骰面、伤害公式与骰值、HP 与四态。
 卡上的按钮不是结算入口；结算由上述 API（或 `BRPCheck.handleChatButton` 的 GM 路径）
 驱动，不依赖 compat 未触发的 `renderChatMessageHTML`。
@@ -882,7 +894,7 @@ Dilettante 的 Roll20 页正文为空，仅有属性块（信用 50–99、公�
 ## 验证口径
 
 - `node tools/tests/coc-rules-regressions.mjs`：核心数据/构建/规则/配点/战斗/
-  创伤/M4 适配器契约。CoC7 名册替换后实测 **163/163**：精确 60 技能 / 9 职业、
+  创伤/M4 适配器契约。CoC7 名册替换后实测 **167/167**：精确 60 技能 / 9 职业、
   `system.json` 两个 pack、octopus 包与扩展包/导入器/LevelDB 构建器/
   `expandPackBrpids` 全缺席、核心职业只用核心包建卡、作家文学槽与确定性 ID
   均由断言覆盖；M5 增加 `cocM5FixedWriterOwnerContract` 锁住 settleOwned/retry/
@@ -894,6 +906,9 @@ Dilettante 的 Roll20 页正文为空，仅有属性块（信用 50–99、公�
   共存、写助手只出规范路径、迁移幂等且不覆盖规范值。
   历史计数（M4 107、M5 124、
   M6 132、M7 137、M8 149、拆包 167）只作记录，不描述当前公开 owner。
+- `node tools/tests/coc-check-gesture.mjs` / `node tools/tests/coc-chat-cards.mjs`：
+  手势、请求卡与 CB/普通卡视图契约；旧右键、旧 OP/GR/CO cardType 拒绝，旧消息按钮与
+  `cocResolve` 返回 `unsupported-card-type` 且不写 flags/不重渲染/不扣伤害。
 - `node tools/tests/base-pack-determinism.mjs`：octopus 基础包退役后，该探针验证
   退役守卫的连续构建、与已提交产物一致，以及 octopus 源/产物缺席。
 - `coc-skills` 与 `coc-professions` 连续构建 byte-identical；octopus 产物与

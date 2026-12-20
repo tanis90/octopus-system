@@ -36,14 +36,6 @@ const TAB_IDS = ['combat', 'skills', 'inventory', 'description', 'keeper', 'effe
 const hasOwn = (object, key) => Object.prototype.hasOwnProperty.call(object ?? {}, key)
 
 export class CocNpcSheet extends BRPNPCSheetV2 {
-  static CHECK_ACTION_HANDLERS = {
-    cocNpcSkillRoll: CocNpcSheet._onCocNpcSkillRoll,
-    cocNpcStatRoll: CocNpcSheet._onCocNpcStatRoll,
-    cocNpcAttack: CocNpcSheet._onCocNpcAttack,
-    cocLuckRoll: CocNpcSheet._onCocLuckRoll,
-    cocSanityRoll: CocNpcSheet._onCocSanityRoll,
-  }
-
   static DEFAULT_OPTIONS = foundry.utils.mergeObject(BASE_OPTIONS, {
     classes: ['coc-card', 'coc-npc-card'],
     position: { width: 960, height: 720 },
@@ -217,26 +209,10 @@ export class CocNpcSheet extends BRPNPCSheetV2 {
     await this.actor.update({ 'system.special.macros': macros })
   }
 
-  _cocNpcCheckContextRoot = null
-
-  _cocNpcHandleCheckContextMenu = (event) => {
-    const target = event.target?.closest?.('[data-action]')
-    const action = target?.dataset?.action
-    const handler = action ? this.constructor.CHECK_ACTION_HANDLERS?.[action] : null
-    if (typeof handler !== 'function') return
-    event.preventDefault()
-    handler.call(this, event, target)
-  }
-
   _onRender(context, options) {
     super._onRender(context, options)
     this._syncCharacterModeToggle(this.element)
     const root = this.element
-    if (this._cocNpcCheckContextRoot !== root) {
-      this._cocNpcCheckContextRoot?.removeEventListener('contextmenu', this._cocNpcHandleCheckContextMenu)
-      this._cocNpcCheckContextRoot = root
-      root.addEventListener('contextmenu', this._cocNpcHandleCheckContextMenu)
-    }
     const filter = () => {
       const query = root.querySelector('[data-coc-skill-search]')?.value.trim().toLowerCase() ?? ''
       root.querySelectorAll('[data-coc-skill-row]').forEach((row) => {

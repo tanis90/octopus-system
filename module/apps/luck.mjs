@@ -8,7 +8,7 @@ import { skillTickUpdate, skillTicked } from '../rules/coc-skill-fields.mjs'
 //deliberately DOM-free: applyLuck settles a spend against the actor's budget
 //and one roll entry from a check card, it never touches chat messages, the UI
 //or the actor. The chat card buttons below are just one driving surface for
-//the same logic (OPCard-style: mutate message flags, re-render).
+//the same logic (chat-card style: mutate message flags, re-render).
 //Two deliberate v1 omissions: no Luck re-roll (spending lowers the die result,
 //push/re-roll is a separate future mechanism).
 //
@@ -145,7 +145,7 @@ export class BRPLuck {
     }
   }
 
-  //--------- Chat-card buttons (OPCard style: read flags, mutate, re-render) ---------
+  //--------- Chat-card buttons (chat-card style: read flags, mutate, re-render) ---------
 
   //Spends are read-modify-write on both the card flags and the actor's Luck
   //budget. Two quick clicks (or two open cards for the same actor) would read

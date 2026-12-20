@@ -22,9 +22,6 @@ export class BRPRollType {
   //NO = Normnal Roll
   //RE = Resistance Roll (CH only)
   //PP = POW v POW (CH only)
-  //GR = Combined (Group) Roll
-  //CO = Cooperative Roll
-  //OP = Opposed Roll
   //CB = Combat Roll
 
 
@@ -55,14 +52,9 @@ export class BRPRollType {
 
   //Start Skill Roll
   static async _onSkillRoll(event, detail, actor) {
-    let altKey = event.altKey;
-    let ctrlKey = isCtrlKey(event ?? false);
     let shiftKey = event.shiftKey
     let cardType = 'NO';
     let skillId = event.target.closest('.item').dataset.itemId;
-    if (ctrlKey) { cardType = 'OP' }
-    if (altKey) { cardType = 'GR' }
-    if (altKey && ctrlKey) { cardType = 'CO' }
     if (game.settings.get('brp', 'switchShift')) {
       shiftKey = !shiftKey
     }
@@ -113,11 +105,9 @@ export class BRPRollType {
 
   //Start Passion Roll
   static async _onPassionRoll(event, detail, actor) {
-    let ctrlKey = isCtrlKey(event ?? false);
     let shiftKey = event.shiftKey
     let cardType = 'NO';
     let skillId = event.target.closest('.item').dataset.itemId;
-    if (ctrlKey) { cardType = 'OP' }
     if (game.settings.get('brp', 'switchShift')) {
       shiftKey = !shiftKey
     }
@@ -133,13 +123,9 @@ export class BRPRollType {
 
   //Start Reputation Roll
   static async _onReputationRoll(event, detail, actor) {
-    let ctrlKey = isCtrlKey(event ?? false);
-    let altKey = event.altKey;
     let shiftKey = event.shiftKey
     let cardType = 'NO';
     let skillId = event.target.closest('.item').dataset.itemId;
-    if (ctrlKey) { cardType = 'OP' }
-    if (altKey) { cardType = 'GR' }
     if (game.settings.get('brp', 'switchShift')) {
       shiftKey = !shiftKey
     }
@@ -155,12 +141,10 @@ export class BRPRollType {
 
   //Start Personality Trait Roll
   static async _onPersTraitRoll(event, detail, actor) {
-    let ctrlKey = isCtrlKey(event ?? false);
     let shiftKey = event.shiftKey
     let cardType = 'NO';
     let skillId = event.target.closest('.item').dataset.itemId;
     let opp = detail.opp;
-    if (ctrlKey) { cardType = 'OP' }
     if (game.settings.get('brp', 'switchShift')) {
       shiftKey = !shiftKey
     }
