@@ -93,8 +93,6 @@ function headerData(actor) {
     profession: system.infos?.occupation ?? '',
     age: system.infos?.age ?? null,
     sex: system.infos?.sex ?? '',
-    residence: system.infos?.residence ?? '',
-    playername: system.infos?.playername ?? '',
     hp: { ...(attribs.hp ?? {}), percent: percent(attribs.hp) },
     mp: { ...(attribs.mp ?? {}), percent: percent(attribs.mp) },
     san: buildCocSanityView(attribs.san),
@@ -214,6 +212,7 @@ export class CocCharacterSheet extends BRPCharacterSheet {
     const counterWeapons = weapons.filter((weapon) => weapon.melee && weapon.attackable)
     const baseBackground = buildCocBackground(actor)
     const header = headerData(actor)
+    header.professionNote = baseBackground.profession.note
     const mythos = skills.find((skill) => skill.brpid === 'i.skill.coc.cthulhu-mythos')?.total ?? 0
     header.san.mythosPercent = mythos
     const gears = items.filter((item) => ['item', 'talent'].includes(item.type)).map((item) => ({
@@ -233,7 +232,8 @@ export class CocCharacterSheet extends BRPCharacterSheet {
     const background = {
       ...baseBackground,
       fields: backgroundFields,
-      story: { key: 'arcaneTomesSpells', label: '背景故事', value: fieldMap.get('arcaneTomesSpells')?.value || baseBackground.legacy },
+      story: { key: 'backstory', label: '背景故事', value: baseBackground.legacy },
+      tomes: { key: 'arcaneTomesSpells', label: '秘法典籍与法术', value: fieldMap.get('arcaneTomesSpells')?.value ?? '' },
       encounters: { key: 'strangeEncounters', label: '遭遇记录', value: fieldMap.get('strangeEncounters')?.value ?? '' },
     }
     const paperIdentity = [
@@ -543,6 +543,10 @@ export class CocCharacterSheet extends BRPCharacterSheet {
       field.addEventListener('change', async () => {
         if (!this.isEditable || this.actor.system.lock === true) return
         const key = field.dataset.cocBackgroundKey
+        if (key === 'backstory') {
+          await this.actor.update({ 'system.backstory': field.value })
+          return
+        }
         const titles = BACKGROUND_STORIES[key] ?? []
         const biography = foundry.utils.duplicate(this.actor.system.biography ?? [])
         let story = biography.find((entry) => titles.includes(entry.title))

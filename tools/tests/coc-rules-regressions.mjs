@@ -38,6 +38,7 @@ import {
   skillNoXP, skillTicked, skillXp, skillTotal, skillTotalInfo, skillAdjustments,
   normalizeSkillSystem, planSkillMigration, skillNoXPUpdate, skillTickUpdate, skillXpUpdate,
 } from "../../module/rules/coc-skill-fields.mjs";
+import { buildCocBackground } from "../../module/actor/sheets/coc/view-data.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const readJson = (path) => JSON.parse(readFileSync(join(ROOT, path), "utf8"));
@@ -3411,6 +3412,70 @@ const statusResult = await (async () => {
   return failures.length ? failures : true;
 })();
 check("cocStatusUnifiedReadWrite", statusResult === true, statusResult);
+
+// Background story is independent from the ten biography columns: the free-form
+// backstory always survives projection, and each source can stand alone.
+{
+  const both = buildCocBackground({
+    system: {
+      infos: { occupation: "古董商" },
+      backstory: "  调查员出身。\n第二行。  ",
+      biography: [
+        { title: "秘法典籍与法术", value: "《死灵之书》残页。" },
+        { title: "特质", value: "冷静观察" },
+      ],
+    },
+    flags: { brp: { coc: { occupationNote: "  米斯卡托尼克大学考古系讲师  " } } },
+    items: [],
+  });
+  check("backgroundStoryKeepsBackstoryWithBiographyFields",
+    both.legacy === "调查员出身。\n第二行。"
+    && both.fields.find((field) => field.key === "arcaneTomesSpells")?.value === "《死灵之书》残页。"
+    && both.fields.find((field) => field.key === "traits")?.value === "冷静观察",
+    JSON.stringify({ legacy: both.legacy, fields: both.fields }));
+
+  const blankNote = buildCocBackground({
+    system: { infos: { occupation: "古董商" } },
+    flags: { brp: { coc: { occupationNote: "   " } } },
+    items: [],
+  });
+  check("backgroundProfessionNoteReadsTrimmedOccupationNote",
+    both.profession.name === "古董商"
+    && both.profession.note === "米斯卡托尼克大学考古系讲师"
+    && blankNote.profession.name === "古董商"
+    && blankNote.profession.note === "",
+    JSON.stringify({ noted: both.profession, blank: blankNote.profession }));
+
+  const fieldsOnly = buildCocBackground({
+    system: { biography: [{ title: "秘法典籍与法术", value: "只有秘典" }] },
+    flags: {},
+    items: [],
+  });
+  check("backgroundStoryBiographyOnlyHasNoLegacy",
+    fieldsOnly.legacy === ""
+    && fieldsOnly.fields.find((field) => field.key === "arcaneTomesSpells")?.value === "只有秘典",
+    JSON.stringify({ legacy: fieldsOnly.legacy, fields: fieldsOnly.fields }));
+
+  const storyOnly = buildCocBackground({
+    system: { backstory: "只有自由背景\n第二段" },
+    flags: {},
+    items: [],
+  });
+  check("backgroundStoryOnlyKeepsBackstory",
+    storyOnly.legacy === "只有自由背景\n第二段"
+    && storyOnly.fields.every((field) => field.value === ""),
+    JSON.stringify({ legacy: storyOnly.legacy, fields: storyOnly.fields }));
+
+  const flagsWithStory = buildCocBackground({
+    system: { backstory: "自由背景与 flags 并存" },
+    flags: { brp: { coc: { background: { arcaneTomes: "flags 秘典" } } } },
+    items: [],
+  });
+  check("backgroundStoryFlagsAndBackstoryCoexist",
+    flagsWithStory.legacy === "自由背景与 flags 并存"
+    && flagsWithStory.fields.find((field) => field.key === "arcaneTomesSpells")?.value === "flags 秘典",
+    JSON.stringify({ legacy: flagsWithStory.legacy, fields: flagsWithStory.fields }));
+}
 
 const digest = (path) => createHash("sha256").update(readFileSync(join(ROOT, path))).digest("hex");
 const result = {

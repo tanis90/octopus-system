@@ -585,7 +585,8 @@ const IDENTITY_FIELDS = Object.freeze([
 /**
  * Background tab: profession, credit rating, identity and the ten narrative
  * fields. CoC biography chapters are the primary source, with the card's
- * stable background keys supplementing them.
+ * stable background keys supplementing them. The free-form backstory is an
+ * independent field and is always returned, even when biography fields exist.
  * @param {object} actor
  * @returns {object}
  */
@@ -600,12 +601,12 @@ export function buildCocBackground(actor) {
     label,
     value: storyValueFor(stories, key) || flagValueFor(flagsBackground, key),
   }))
-  const hasFields = fields.some((field) => field.value !== '')
-  const legacy = hasFields ? '' : backgroundText(system.backstory)
+  const legacy = backgroundText(system.backstory)
 
   const professionItem = items.find((item) => item?.type === 'occupation') ?? null
   const professionCoc = flagCocOf(professionItem)
   const professionName = text(professionItem?.name) || text(system.infos?.occupation)
+  const professionNote = backgroundText(actor?.flags?.brp?.coc?.occupationNote)
 
   const creditMin = numberOrNull(professionItem?.system?.creditRating?.min) ?? numberOrNull(professionCoc.creditMin)
   const creditMax = numberOrNull(professionItem?.system?.creditRating?.max) ?? numberOrNull(professionCoc.creditMax)
@@ -618,6 +619,7 @@ export function buildCocBackground(actor) {
     profession: {
       id: itemIdOf(professionItem),
       name: professionName,
+      note: professionNote,
       creditMin,
       creditMax,
     },

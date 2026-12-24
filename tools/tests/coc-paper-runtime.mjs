@@ -22,10 +22,22 @@ try {
       lock: false,
       flags: { locked: false },
     },
+    flags: { brp: { coc: { occupationNote: '备注' } } },
   }, { renderSheet: false })
   actors.push(character)
   const skill = await Item.create({ name: '侦查', type: 'skill', system: { base: 25, total: 65, improve: true } }, { parent: character, renderSheet: false })
   await character.sheet.render(true)
+  const paperSubtitle = character.sheet.element.querySelector('[data-coc-paper-header] .subtitle')
+  const paperSubtitleSpans = [...(paperSubtitle?.querySelectorAll('span') ?? [])]
+  check('headerProfessionNoteAndNoResidenceOrPlayer',
+    paperSubtitle?.textContent.includes('记者（备注）')
+    && paperSubtitle.textContent.includes('32 岁')
+    && paperSubtitle.textContent.includes('女')
+    && !paperSubtitle.textContent.includes('居住地')
+    && !paperSubtitle.textContent.includes('玩家')
+    && paperSubtitleSpans.length === 3
+    && paperSubtitleSpans.every((span) => span.textContent.trim() !== ''),
+    paperSubtitle?.textContent)
   check('characterSevenTabs', character.sheet.element.querySelectorAll('.sheet-tabs [data-tab]').length === 7)
   check('characterSharedHeader', character.sheet.element.querySelectorAll('.ability').length === 8 && !!character.sheet.element.querySelector('.favorites'))
   check('characterVariant', character.sheet.element.dataset.variant === 'classic')
@@ -77,6 +89,69 @@ try {
   character.sheet.element.querySelector(`[data-effect-id="${effect.id}"] [data-action="paperDeleteEffect"]`)?.click()
   await sleep(80)
   check('effectDelete', !character.effects.get(effect.id))
+
+  const backgroundActor = await Actor.create({
+    name: 'Background Character', type: 'character',
+    system: {
+      characteristics: stats,
+      attribs: { hp: { value: 10, max: 10 }, mp: { value: 10, max: 10 }, san: { value: 50, max: 99 }, lck: { value: 50 } },
+      infos: { occupation: '记者' },
+      biography: [
+        { title: '秘法典籍与法术', value: '《死灵之书》摘要' },
+        { title: '特质', value: '执着' },
+      ],
+      backstory: '自由背景第一行。\n第二行。',
+      lock: false,
+      flags: { locked: false },
+    },
+  }, { renderSheet: false })
+  actors.push(backgroundActor)
+  await backgroundActor.sheet.render(true)
+  if (backgroundActor.system.lock === true) {
+    backgroundActor.sheet.element.querySelector('[data-brp-mode-toggle]')?.click()
+    await sleep(80)
+  }
+  const backgroundRoot = backgroundActor.sheet.element
+  const backgroundSubtitle = backgroundRoot.querySelector('[data-coc-paper-header] .subtitle')
+  const backgroundSubtitleSpans = [...(backgroundSubtitle?.querySelectorAll('span') ?? [])]
+  check('headerWithoutNoteSkipsEmptyParenthesesAndSexSpan',
+    backgroundSubtitle?.textContent.trim() === '记者'
+    && !backgroundSubtitle.textContent.includes('（）')
+    && !backgroundSubtitle.textContent.includes('居住地')
+    && !backgroundSubtitle.textContent.includes('玩家')
+    && backgroundSubtitleSpans.length === 1
+    && backgroundSubtitleSpans.every((span) => span.textContent.trim() !== ''),
+    JSON.stringify({ text: backgroundSubtitle?.textContent, spans: backgroundSubtitleSpans.length }))
+  const storySection = backgroundRoot.querySelector('[data-coc-background-section="backstory"]')
+  const tomesSection = backgroundRoot.querySelector('[data-coc-background-section="arcaneTomesSpells"]')
+  check('backgroundStoryAndTomesSectionsRenderTogether',
+    storySection?.querySelector('h3')?.textContent === '背景故事'
+    && tomesSection?.querySelector('h3')?.textContent === '秘法典籍与法术'
+    && storySection.textContent.includes('自由背景第一行。')
+    && storySection.textContent.includes('第二行。')
+    && tomesSection.textContent.includes('《死灵之书》摘要'),
+    backgroundRoot.querySelectorAll('[data-coc-background-section]').length)
+  const storyField = backgroundRoot.querySelector('[data-coc-background-key="backstory"]')
+  if (storyField) {
+    storyField.value = '自由背景已改。\n第二段。'
+    storyField.dispatchEvent(new Event('change', { bubbles: true }))
+    await sleep(80)
+  }
+  check('backgroundStoryEditWritesBackstoryOnly',
+    backgroundActor.system.backstory === '自由背景已改。\n第二段。'
+    && backgroundActor.system.biography.find((entry) => entry.title === '秘法典籍与法术')?.value === '《死灵之书》摘要',
+    JSON.stringify({ backstory: backgroundActor.system.backstory, biography: backgroundActor.system.biography }))
+  await backgroundActor.sheet.render(true)
+  const tomesField = backgroundActor.sheet.element.querySelector('[data-coc-background-key="arcaneTomesSpells"]')
+  if (tomesField) {
+    tomesField.value = '《死灵之书》完整版'
+    tomesField.dispatchEvent(new Event('change', { bubbles: true }))
+    await sleep(80)
+  }
+  check('backgroundTomesEditWritesBiographyOnly',
+    backgroundActor.system.backstory === '自由背景已改。\n第二段。'
+    && backgroundActor.system.biography.find((entry) => entry.title === '秘法典籍与法术')?.value === '《死灵之书》完整版',
+    JSON.stringify({ backstory: backgroundActor.system.backstory, biography: backgroundActor.system.biography }))
 
   const npc = await Actor.create({
     name: 'Paper NPC', type: 'npc',

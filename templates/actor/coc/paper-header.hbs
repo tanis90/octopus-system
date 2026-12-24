@@ -7,7 +7,7 @@
         <div class="name-block">
           {{#if isCoCEdit}}<input class="name name-input" name="name" value="{{cocHeader.name}}" aria-label="名称">
           {{else}}<h1 class="name">{{cocHeader.name}}</h1>{{/if}}
-          <div class="subtitle"><span>{{cocHeader.profession}}</span><span>{{cocHeader.age}} 岁</span><span>{{cocHeader.sex}}</span><span>居住地：{{cocHeader.residence}}</span><span>玩家：{{cocHeader.playername}}</span></div>
+          <div class="subtitle">{{#if cocHeader.profession}}<span>{{cocHeader.profession}}{{#if cocHeader.professionNote}}（{{cocHeader.professionNote}}）{{/if}}</span>{{/if}}{{#if cocHeader.age}}<span>{{cocHeader.age}} 岁</span>{{/if}}{{#if cocHeader.sex}}<span>{{cocHeader.sex}}</span>{{/if}}</div>
         </div>
         {{#if canInterlude}}<button type="button" class="small-button coc-interlude" data-action="cocInterlude">幕间结算</button>{{/if}}
       </div>

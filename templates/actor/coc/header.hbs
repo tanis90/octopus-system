@@ -24,9 +24,11 @@
       <div class="coc-subtitle">
         {{#if isCoCEdit}}
           <input name="system.infos.occupation" value="{{cocHeader.profession}}" aria-label="职业">
+          {{#if cocHeader.professionNote}}<span>（{{cocHeader.professionNote}}）</span>{{/if}}
           <input name="system.infos.age" value="{{cocHeader.age}}" data-dtype="Number" aria-label="年龄">
         {{else}}
-          <span>{{cocHeader.profession}}</span><span>{{cocHeader.age}} 岁</span>
+          {{#if cocHeader.profession}}<span>{{cocHeader.profession}}{{#if cocHeader.professionNote}}（{{cocHeader.professionNote}}）{{/if}}</span>{{/if}}
+          {{#if cocHeader.age}}<span>{{cocHeader.age}} 岁</span>{{/if}}
         {{/if}}
       </div>
     </div>
